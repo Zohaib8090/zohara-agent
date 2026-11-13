@@ -213,7 +213,7 @@ fn local_side_of(kinds: &[&str]) -> Side {
     let want = |k: &str| kinds.contains(&k);
     if want("chats") {
         for c in chats::load() {
-            items.insert(key("chats", &c.id), c.updated);
+            items.insert(key("chats", &c.id), c.stamp());
         }
     }
     if want("memory") {
@@ -504,7 +504,7 @@ pub fn put_doc(kind: &str, id: &str, doc: &Value) -> Result<bool, String> {
             }
             // the web page draws what a chat says about attachments: only plain names and real small previews get through
             c.clean_attach();
-            (c.updated, Parsed::Chat(c))
+            (c.stamp(), Parsed::Chat(c))
         }
         "memory" if id == STATE_ID => {
             let up = doc.get("updated").and_then(Value::as_u64).filter(|u| *u > 0).ok_or("The memory state has no time.")?;
@@ -1038,6 +1038,11 @@ fn shift_doc(kind: &str, doc: &mut Value, by: i64) {
         if let Some(u) = doc.get("updated").and_then(Value::as_u64) {
             doc["updated"] = json!(shift_time(u, by));
         }
+        if kind == "chats" {
+            if let Some(t) = doc.get("title_at").and_then(Value::as_u64).filter(|t| *t > 0) {
+                doc["title_at"] = json!(shift_time(t, by));
+            }
+        }
     }
 }
 
@@ -1544,6 +1549,39 @@ mod tests {
         assert_ne!(id2, "c1");
         assert_eq!(chats::load().len(), 2);
         assert_eq!(chats::load().iter().find(|c| c.id == "c1").unwrap().entries[0].text, "one, edited");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_rename_counts_as_a_change_for_the_sync_and_reaches_the_other_side() {
+        let (_g, dir) = sandbox("rename");
+        let c = chats::Chat { id: "c1".into(), title: "auto".into(), updated: 100, ..Default::default() };
+        chats::upsert(c.clone());
+        let before = local_side_of(&["chats"]).items["chats:c1"];
+        assert_eq!(before, 100);
+        chats::rename("c1", "Named").unwrap();
+        let after = local_side_of(&["chats"]).items["chats:c1"];
+        assert!(after > before, "the manifest time moved");
+        assert_eq!(chats::load()[0].updated, 100, "the chat's own time did not");
+        // the planner pushes it to a side that has the old version
+        let p = plan(&side(&[("chats:c1", after)], &[]), &side(&[("chats:c1", before)], &[]));
+        assert_eq!(names(&p.push), ["chats:c1"]);
+        // the document carries the title and its time, and the other side takes it in
+        let doc = get_doc("chats", "c1").unwrap();
+        assert_eq!((doc["title"].as_str(), doc["title_at"].as_u64()), (Some("Named"), Some(after)));
+        let mut theirs = doc.clone();
+        theirs["title"] = json!("Renamed over there");
+        theirs["title_at"] = json!(after + 5);
+        assert!(put_doc("chats", "c1", &theirs).unwrap());
+        assert_eq!(chats::load()[0].title, "Renamed over there");
+        assert!(!put_doc("chats", "c1", &theirs).unwrap(), "the same version again changes nothing");
+        // the clocks: the time of the rename moves with the document
+        let mut d = json!({"updated": 100, "title_at": 150});
+        shift_doc("chats", &mut d, -30);
+        assert_eq!((d["updated"].as_u64(), d["title_at"].as_u64()), (Some(70), Some(120)));
+        let mut d = json!({"updated": 100});
+        shift_doc("chats", &mut d, -30);
+        assert!(d.get("title_at").is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 

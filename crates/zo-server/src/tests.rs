@@ -1949,6 +1949,9 @@ fn settings_questions_for_the_computer_are_whitelisted_cleaned_and_answered() {
     for op in link::OPS {
         assert!(link::clean_inner(&json!({"op": op})).is_ok(), "{op}");
     }
+    // renaming a chat on the computer: the chat id and the title get through, nothing else
+    assert_eq!(link::clean_inner(&json!({"op": "chat_rename", "id": "c1", "title": "My chat", "cmd": "rm -rf /", "path": "/etc"})).unwrap(), json!({"op": "chat_rename", "id": "c1", "title": "My chat"}));
+    assert_eq!(link::clean_inner(&json!({"op": "chat_rename", "id": "c1", "title": "a\u{0}b\u{202e}c"})).unwrap()["title"], "abc");
     assert_eq!(link::clean_inner(&json!({"op": "mode", "set": "Manual"})).unwrap(), json!({"op": "mode", "set": "manual"}));
     // the read-only control operations (docs/FULL-CONTROL.md phase 1): a path and nothing else gets through, and a bad path is refused here
     assert_eq!(link::clean_inner(&json!({"op": "fs_list", "path": "~/docs", "cmd": "rm -rf /", "tenant": "x", "set": "auto"})).unwrap(), json!({"op": "fs_list", "path": "~/docs"}));

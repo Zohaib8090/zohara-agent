@@ -41,6 +41,10 @@ turns on sync with the web. Nobody copies or pastes a token (see `LOGIN.md` for 
   the permission mode, projects, artifacts, scheduled tasks, MCP servers that start a program, MCP tokens and sign-ins,
   which personality is in use, and the memory agent's "read N messages" counters. Pinning a note or a chat does not change its `updated`,
   so a pin only travels with the next edit (a chat already on both sides keeps its own local pin).
+* **Renaming a chat** (`chat_rename`) does not change the chat's `updated` (the list must not reorder) but sets `title_at`, the time of the rename.
+  The sync compares `max(updated, title_at)` (`Chat::stamp`), so a rename is a change that travels. `title_at` is moved with the clocks like `updated`.
+  When one side has newer messages and the other a newer title, both survive (the side that merges makes its stamp one past the other's, so the result is sent back).
+  A chat with `title_at > 0` has a title of the person's own: saving a chat from a window that still has the old title never takes it back.
 * Personalities: only the person's own (built-in ones are in the program). They are never edited, so their time is the one in their id (`p<ms>`).
 * Memory also has one pseudo item, `memory:_state` (memory on/off and how often the agent reads a chat), newest change wins.
 * Only the newest 100 chats are kept on each side (the store's own limit): a chat older than all 100 of the other side is not copied, and

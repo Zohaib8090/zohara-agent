@@ -259,7 +259,7 @@ fn handle(op: &str, req: &Value) -> Result<Value, String> {
         }
         "chats" => {
             let all = chats::load();
-            Ok(json!({"chats": all.iter().take(60).map(|c| json!({"id": c.id, "title": c.title, "updated": c.updated, "pinned": c.pinned})).collect::<Vec<_>>()}))
+            Ok(json!({"chats": all.iter().take(60).map(|c| json!({"id": c.id, "title": c.title, "updated": c.updated, "pinned": c.pinned, "title_set": c.title_set()})).collect::<Vec<_>>()}))
         }
         "link_preview" => {
             // the title of a page a person added as a link, for the chip above the message box (never needed to send)
@@ -295,6 +295,11 @@ fn handle(op: &str, req: &Value) -> Result<Value, String> {
                 chats::delete(&c.id);
             }
             Ok(json!({"deleted": all.len()}))
+        }
+        "chat_rename" => {
+            // only the title of one of this person's own chats (a tenant's request runs in their folder); the time of the chat stays
+            let title = chats::rename(s(req, "id"), s(req, "title"))?;
+            Ok(json!({"id": s(req, "id"), "title": title, "title_set": true}))
         }
         "pin_chat" => {
             chats::set_pinned(s(req, "id"), req.get("on").and_then(Value::as_bool).unwrap_or(true));
@@ -1408,6 +1413,35 @@ mod tenant_tests {
         assert!(!log.contains("bees") && !log.contains("owned"), "{log}");
     }
 
+    #[test]
+    fn renaming_a_chat_works_for_a_restricted_person_on_their_own_chats_only() {
+        let _g = lock();
+        let (t, other) = (fresh(true), fresh(true));
+        for (who, id) in [(&t, "mine"), (&other, "theirs")] {
+            crate::tenant::scope(who, || chats::upsert(Chat { id: id.into(), title: "auto".into(), updated: 7, ..Default::default() }));
+        }
+        let r = talk(with_tenant(json!({"op": "chat_rename", "id": "mine", "title": "  Bees   and honey "}), &t), true);
+        assert_eq!((r[0]["ok"].clone(), r[0]["title"].clone()), (json!(true), json!("Bees and honey")), "{r:?}");
+        crate::tenant::scope(&t, || {
+            let c = chats::load().remove(0);
+            assert_eq!((c.title.as_str(), c.updated, c.title_set()), ("Bees and honey", 7, true));
+        });
+        // somebody else's chat id is "gone" for this person, and theirs stays as it was
+        let r = talk(with_tenant(json!({"op": "chat_rename", "id": "theirs", "title": "hacked"}), &t), true);
+        assert_eq!(r[0]["ok"], false, "{r:?}");
+        crate::tenant::scope(&other, || assert_eq!(chats::load()[0].title, "auto"));
+        // bad titles
+        for title in ["", "   ", "a\u{7}b"] {
+            let r = talk(with_tenant(json!({"op": "chat_rename", "id": "mine", "title": title}), &t), true);
+            assert_eq!(r[0]["ok"], false, "{title:?}: {r:?}");
+        }
+        let r = talk(with_tenant(json!({"op": "chat_rename", "id": "mine", "title": "x".repeat(81)}), &t), true);
+        assert_eq!(r[0]["ok"], false);
+        // the list shows it
+        let r = talk(with_tenant(json!({"op": "chats"}), &t), true);
+        assert_eq!((r[0]["chats"][0]["title"].clone(), r[0]["chats"][0]["title_set"].clone()), (json!("Bees and honey"), json!(true)));
+    }
+
     // ----- questions (zohara_ask_user) ------------------------------------------------------------------------------------
 
     /// Like `talk`, but a person answers: `reply` sees every line the service sends and may return a line to send back.
@@ -2008,5 +2042,37 @@ mod rename_tests {
             assert!(std::os::unix::net::UnixStream::connect(&old).is_ok(), "a client that only knows {} connects", old.display());
         }
         restore(&dir, before);
+    }
+}
+
+#[cfg(test)]
+mod chat_rename_service_tests {
+    use super::*;
+
+    #[test]
+    fn chat_rename_sets_the_title_keeps_the_order_and_refuses_what_is_not_a_title() {
+        let _g = crate::store::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("zo-service-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::env::set_var("XDG_DATA_HOME", dir.join("data"));
+        for (id, t) in [("a", 10u64), ("b", 20)] {
+            chats::upsert(Chat { id: id.into(), title: format!("auto {id}"), updated: t, ..Default::default() });
+        }
+        let r = handle("chat_rename", &json!({"id": "a", "title": "  Holiday \t plans "})).unwrap();
+        assert_eq!((r["title"].as_str(), r["title_set"].as_bool()), (Some("Holiday plans"), Some(true)));
+        let list = handle("chats", &json!({})).unwrap();
+        let ids: Vec<&str> = list["chats"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["b", "a"], "renaming did not reorder the list");
+        assert_eq!(list["chats"][1]["updated"], 10);
+        assert_eq!(list["chats"][1]["title_set"], true);
+        assert_eq!(list["chats"][0]["title_set"], false);
+        assert_eq!(handle("chat", &json!({"id": "a"})).unwrap()["title"], "Holiday plans");
+        assert!(handle("chat_rename", &json!({"id": "zzz", "title": "x"})).is_err());
+        assert!(handle("chat_rename", &json!({"title": "x"})).is_err());
+        assert!(handle("chat_rename", &json!({"id": "a"})).is_err());
+        assert!(handle("chat_rename", &json!({"id": "a", "title": "x".repeat(81)})).is_err());
+        assert!(handle("chat_rename", &json!({"id": "a", "title": "bad\u{0}"})).is_err());
+        assert_eq!(chats::load().iter().find(|c| c.id == "a").unwrap().title, "Holiday plans");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

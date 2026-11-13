@@ -59,9 +59,9 @@ pub const PENDING_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_TEXT_CHARS: usize = 100_000;
 
 /// The settings questions the web page may ask a desktop (everything else is refused here, and again on the desktop).
-/// The last four are the read-only control operations of docs/FULL-CONTROL.md phase 1 (the desktop asks its person before the first
+/// `chat_rename` only sets a chat's title. The last four are the read-only control operations of docs/FULL-CONTROL.md phase 1 (the desktop asks its person before the first
 /// three of them run); they take one argument, a path.
-pub const OPS: [&str; 11] = ["status", "providers", "profiles", "profile_use", "models", "select", "mode", "sys_info", "fs_list", "fs_read", "screenshot"];
+pub const OPS: [&str; 12] = ["status", "providers", "profiles", "profile_use", "models", "select", "mode", "chat_rename", "sys_info", "fs_list", "fs_read", "screenshot"];
 /// The control operations wait for a person to answer a dialog on their computer, so the page's question waits longer for them.
 pub fn is_control(op: &str) -> bool {
     matches!(op, "sys_info" | "fs_list" | "fs_read" | "screenshot")
@@ -873,6 +873,11 @@ pub fn clean_inner(inner: &Value) -> Result<Value, &'static str> {
     };
     match op {
         "profile_use" => put("id", 100),
+        "chat_rename" => {
+            // a chat id and a new title (the desktop checks the title again: trimmed, 1..80 characters, no control characters)
+            put("id", 100);
+            put("title", 400);
+        }
         "models" => put("provider", 100),
         "select" => {
             put("provider", 100);

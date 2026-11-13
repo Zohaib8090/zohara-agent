@@ -42,7 +42,7 @@ const MAX_ATTACH_BYTES: usize = 8 * 1024 * 1024;
 const APPROVAL_WAIT: Duration = Duration::from_secs(180);
 
 /// The operations the web may ask of this computer (the model pill and the profile menu), and nothing else.
-pub const OPS: &[&str] = &["status", "providers", "profiles", "profile_use", "models", "select", "mode"];
+pub const OPS: &[&str] = &["status", "providers", "profiles", "profile_use", "models", "select", "mode", "chat_rename"];
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // settings (~/.config/zohara-agent/link.json)
@@ -245,7 +245,7 @@ pub fn parse_job(v: &Value, now_ms: u64) -> Result<Job, (Option<String>, String)
                     _ => return bad("The path is not valid."),
                 }
             } else if let Some(o) = obj {
-                for key in ["id", "provider", "model", "effort", "set"] {
+                for key in ["id", "provider", "model", "effort", "set", "title"] {
                     match o.get(key) {
                         None | Some(Value::Null) => {}
                         Some(Value::String(s)) if s.chars().count() <= 200 && !s.chars().any(char::is_control) => args.push((key.to_string(), Value::String(s.clone()))),
@@ -1231,6 +1231,12 @@ mod tests {
         assert!(why(json!({"id": "j", "type": "send", "text": "x", "chat": "../../etc"})).contains("chat id"));
         assert!(why(json!({"id": "j", "type": "send", "text": "x", "mode": "yolo"})).contains("mode"));
         assert!(why(json!({"id": "j", "type": "send", "text": "x", "attachments": "no"})).contains("attachments"));
+        // renaming a chat is allowed: it only sets a title; a title that is not text is refused
+        assert!(parse_job(&json!({"id": "j", "type": "op", "inner": {"op": "chat_rename", "id": "c1", "title": "New name"}}), 1_000_000).is_ok());
+        assert!(why(json!({"id": "j", "type": "op", "inner": {"op": "chat_rename", "id": "c1", "title": ["x"]}})).contains("argument"));
+        assert!(why(json!({"id": "j", "type": "op", "inner": {"op": "chat_rename", "id": "c1", "title": "a\u{0}b"}})).contains("argument"));
+        let req = op_request("chat_rename", &[("id".into(), json!("c1")), ("title".into(), json!("New name"))], Mode::Auto).unwrap();
+        assert_eq!((req["op"].as_str(), req["id"].as_str(), req["title"].as_str()), (Some("chat_rename"), Some("c1"), Some("New name")));
         assert!(why(json!({"id": "j", "type": "op", "op": "delete_all_chats"})).contains("not allowed"));
         assert!(why(json!({"id": "j", "type": "op", "inner": {"op": "set_key", "key": "x"}})).contains("not allowed"));
         assert!(why(json!({"id": "j", "type": "op", "op": "select", "inner": {"provider": ["a"]}})).contains("argument"));

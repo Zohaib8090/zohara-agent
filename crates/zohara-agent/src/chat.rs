@@ -135,6 +135,7 @@ impl Ctl {
             context: self.extra.borrow().clone(),
             pinned: false,
             branches: self.snapshot_branches(),
+            title_at: 0,
         };
         // a chat the sync changed since it was opened keeps what was added there (see chats::upsert_checked); if that happened, the
         // window shows what was saved, so the next save starts from it

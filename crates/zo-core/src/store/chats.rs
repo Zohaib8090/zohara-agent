@@ -108,6 +108,65 @@ pub struct Chat {
     /// By the number of your message (counting from 0): the takes it has had.
     #[serde(default)]
     pub branches: BTreeMap<usize, Branch>,
+    /// When the person gave this chat its title (ms since 1970; 0 = the title was made from the first message). A chat with a
+    /// title of the person's own keeps it: saving a chat from a window that still has the old title never takes it back, and the
+    /// sync counts the time as a change of the chat (`stamp`), because renaming leaves `updated` alone.
+    #[serde(default)]
+    pub title_at: u64,
+}
+
+impl Chat {
+    /// Was the title set by the person (renamed)?
+    pub fn title_set(&self) -> bool {
+        self.title_at > 0
+    }
+
+    /// The time the sync compares: the last message or the last rename, whichever is later.
+    pub fn stamp(&self) -> u64 {
+        self.updated.max(self.title_at)
+    }
+
+    /// Takes over the person's title from `stored` when that is newer than this chat's own.
+    fn keep_title_of(&mut self, stored: &Chat) {
+        if stored.title_at > self.title_at {
+            self.title = stored.title.clone();
+            self.title_at = stored.title_at;
+        }
+    }
+}
+
+/// The longest title a person can give a chat.
+pub const MAX_TITLE_CHARS: usize = 80;
+
+/// A title as it is stored: trimmed, runs of white space made one space. 1..=80 characters, no control characters.
+pub fn clean_title(raw: &str) -> Result<String, String> {
+    if raw.chars().any(|c| c.is_control() && !c.is_whitespace()) {
+        return Err("A title cannot hold control characters.".into());
+    }
+    let t = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.is_empty() {
+        return Err("Type a name for the chat.".into());
+    }
+    if t.chars().count() > MAX_TITLE_CHARS {
+        return Err(format!("A title can have at most {MAX_TITLE_CHARS} characters."));
+    }
+    Ok(t)
+}
+
+/// Gives a chat a title of the person's own. The chat's `updated` stays as it is (the list does not reorder); `title_at` is set
+/// later than anything the chat had, so the sync sends the change. Returns the clean title.
+pub fn rename(id: &str, raw: &str) -> Result<String, String> {
+    let title = clean_title(raw)?;
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = load();
+    let c = all.iter_mut().find(|c| c.id == id).ok_or("that chat is gone")?;
+    if c.title_set() && c.title == title {
+        return Ok(title);
+    }
+    c.title = title.clone();
+    c.title_at = now_millis().max(c.stamp().saturating_add(1));
+    write(&all);
+    Ok(title)
 }
 
 const KEEP: usize = 100;
@@ -182,6 +241,7 @@ pub fn upsert_checked(mut chat: Chat, base: Base) -> String {
             m.session = chat.session.clone().or(m.session);
             m.branches = m.snapshot_branches();
             m.updated = chat.updated.max(s.updated.saturating_add(1));
+            m.keep_title_of(&chat);
             chat = m;
         } else {
             chat.id = format!("{}-{}", chat.id, chat.updated);
@@ -196,6 +256,9 @@ pub fn upsert_checked(mut chat: Chat, base: Base) -> String {
     }
     let id = chat.id.clone();
     chat.pinned = all.iter().find(|c| c.id == chat.id).is_some_and(|c| c.pinned);
+    if let Some(old) = all.iter().find(|c| c.id == chat.id) {
+        chat.keep_title_of(old);
+    }
     all.retain(|c| c.id != chat.id);
     all.insert(0, chat);
     all.truncate(KEEP);
@@ -209,6 +272,9 @@ pub fn upsert(mut chat: Chat) {
     let mut all = load();
     // pinning is only changed by `set_pinned`, so saving a chat never loses it
     chat.pinned = all.iter().find(|c| c.id == chat.id).is_some_and(|c| c.pinned);
+    if let Some(old) = all.iter().find(|c| c.id == chat.id) {
+        chat.keep_title_of(old);
+    }
     all.retain(|c| c.id != chat.id);
     all.insert(0, chat);
     all.truncate(KEEP);
@@ -251,7 +317,7 @@ pub fn fits(updated: u64) -> bool {
 pub fn import_if_newer(mut chat: Chat) -> bool {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = load();
-    if all.iter().any(|c| c.id == chat.id && c.updated >= chat.updated) {
+    if all.iter().any(|c| c.id == chat.id && c.stamp() >= chat.stamp()) {
         return false;
     }
     let others = all.iter().filter(|c| c.id != chat.id);
@@ -259,7 +325,20 @@ pub fn import_if_newer(mut chat: Chat) -> bool {
         return false;
     }
     if let Some(old) = all.iter().find(|c| c.id == chat.id) {
-        chat.pinned = old.pinned;
+        let pinned = old.pinned;
+        if old.updated > chat.updated {
+            // only the title is newer over there: the messages here are newer, so they stay. The title time goes one past theirs,
+            // so this chat is the newer one in the next round and the other side learns of the messages too.
+            let mut m = old.clone();
+            m.title = chat.title.clone();
+            m.title_at = chat.title_at.saturating_add(1);
+            chat = m;
+        } else if old.title_at > chat.title_at {
+            // the messages are newer over there, the title is newer here: take both, and send the title back
+            chat.title = old.title.clone();
+            chat.title_at = old.title_at.max(chat.stamp().saturating_add(1));
+        }
+        chat.pinned = pinned;
     }
     all.retain(|c| c.id != chat.id);
     all.push(chat);
@@ -275,6 +354,7 @@ pub fn import(mut chat: Chat) {
     let mut all = load();
     if let Some(old) = all.iter().find(|c| c.id == chat.id) {
         chat.pinned = old.pinned;
+        chat.keep_title_of(old);
     }
     all.retain(|c| c.id != chat.id);
     all.push(chat);
@@ -531,5 +611,119 @@ mod take_tests {
         assert!(c.switch_version(1, 1));
         assert_eq!(c.entries[2].text, "two, edited");
         assert!(!c.switch_version(1, 1), "no take after the last");
+    }
+
+    fn sandbox(name: &str) -> (std::sync::MutexGuard<'static, ()>, PathBuf) {
+        let g = super::super::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("zo-chats-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::env::set_var("XDG_DATA_HOME", &dir);
+        (g, dir)
+    }
+
+    #[test]
+    fn titles_are_cleaned_and_checked() {
+        assert_eq!(clean_title("  my \t chat \n here ").unwrap(), "my chat here");
+        assert_eq!(clean_title(&"é".repeat(80)).unwrap().chars().count(), 80);
+        assert!(clean_title(&"x".repeat(81)).is_err());
+        assert!(clean_title("").is_err());
+        assert!(clean_title(" \n\t ").is_err());
+        assert!(clean_title("a\u{0}b").is_err());
+        assert!(clean_title("a\u{1b}[31mb").is_err());
+        // 81 characters that shrink to 80 after the white space is collapsed are fine
+        assert!(clean_title(&format!("{}   {}", "a".repeat(40), "b".repeat(39))).is_ok());
+    }
+
+    #[test]
+    fn renaming_keeps_the_time_and_the_order_and_marks_the_title_as_the_persons() {
+        let (_g, dir) = sandbox("rename");
+        let mk = |id: &str, t: u64| Chat { id: id.into(), title: format!("auto {id}"), updated: t, ..Default::default() };
+        upsert(mk("old", 10));
+        upsert(mk("new", 20));
+        assert!(!load()[1].title_set());
+        assert_eq!(rename("old", "  Taxes   2026 ").unwrap(), "Taxes 2026");
+        let all = load();
+        assert_eq!(all.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["new", "old"], "the order did not change");
+        let old = &all[1];
+        assert_eq!((old.title.as_str(), old.updated, old.title_set()), ("Taxes 2026", 10, true));
+        assert!(old.stamp() > 20 && old.stamp() > old.updated, "the sync sees a change");
+        // errors leave everything as it was
+        assert!(rename("nope", "x").is_err());
+        assert!(rename("old", "   ").is_err());
+        assert!(rename("old", &"x".repeat(81)).is_err());
+        assert_eq!(load()[1].title, "Taxes 2026");
+        // the same title again is not a change
+        let at = load()[1].title_at;
+        rename("old", "Taxes 2026").unwrap();
+        assert_eq!(load()[1].title_at, at);
+        // a second rename is later than the first
+        rename("old", "Taxes").unwrap();
+        assert!(load()[1].title_at > at);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn saving_a_chat_from_a_stale_window_never_takes_the_persons_title_back() {
+        let (_g, dir) = sandbox("stale");
+        let mk = |t: u64| Chat { id: "c".into(), title: "auto".into(), updated: t, ..Default::default() };
+        upsert(mk(10));
+        let stale = mk(10);
+        rename("c", "Mine").unwrap();
+        upsert(Chat { updated: 30, ..stale.clone() });
+        let c = &load()[0];
+        assert_eq!((c.title.as_str(), c.updated, c.title_set()), ("Mine", 30, true));
+        // an answer that was made with the old title
+        let base = Base::of(c);
+        upsert_checked(Chat { updated: 40, ..stale.clone() }, base);
+        assert_eq!(load()[0].title, "Mine");
+        // a chat that grew meanwhile, saved from a window that has the old title
+        let base = Base::of(&load()[0]);
+        import(Chat { updated: 50, title: "Mine".into(), title_at: load()[0].title_at, entries: vec![Entry { kind: "msg-user".into(), text: "hi".into(), ..Default::default() }], ..stale.clone() });
+        upsert_checked(Chat { updated: 60, ..stale }, base);
+        assert_eq!(load()[0].title, "Mine");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn old_files_without_the_title_time_still_load() {
+        let (_g, dir) = sandbox("oldfile");
+        std::fs::create_dir_all(&dir).ok();
+        let p = path();
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, r#"[{"id":"a","title":"t","updated":5,"entries":[]}]"#).unwrap();
+        let all = load();
+        assert_eq!((all.len(), all[0].title_at, all[0].title_set()), (1, 0, false));
+        assert_eq!(all[0].stamp(), 5);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_title_change_from_the_other_side_is_taken_in_without_losing_newer_messages() {
+        let (_g, dir) = sandbox("import");
+        let mine = Chat { id: "c".into(), title: "auto".into(), updated: 100, ..Default::default() };
+        upsert(mine.clone());
+        // theirs: same messages, renamed later (stamp 150)
+        let theirs = Chat { title: "Theirs".into(), title_at: 150, ..mine.clone() };
+        assert!(import_if_newer(theirs.clone()));
+        assert_eq!(load()[0].title, "Theirs");
+        assert!(!import_if_newer(theirs), "the same stamp is not newer");
+        // older rename: refused
+        assert!(!import_if_newer(Chat { title: "Older".into(), title_at: 120, ..mine.clone() }));
+        // I have newer messages (200), they only renamed (stamp 300): the messages stay, the title comes in, and my stamp is above theirs
+        upsert(Chat { updated: 200, title: "Theirs".into(), ..mine.clone() });
+        let theirs2 = Chat { title: "Newest".into(), title_at: 300, ..mine.clone() };
+        assert!(import_if_newer(theirs2));
+        let c = &load()[0];
+        assert_eq!((c.title.as_str(), c.updated), ("Newest", 200));
+        assert!(c.stamp() > 300);
+        // they have newer messages (400, no rename), I renamed after their old version: both survive
+        rename("c", "Mine again").unwrap();
+        let mine_at = load()[0].title_at;
+        let later = mine_at + 1000;
+        assert!(import_if_newer(Chat { updated: later, title: "auto".into(), ..mine }));
+        let c = &load()[0];
+        assert_eq!((c.title.as_str(), c.updated), ("Mine again", later));
+        assert!(c.title_at >= mine_at && c.stamp() >= later);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

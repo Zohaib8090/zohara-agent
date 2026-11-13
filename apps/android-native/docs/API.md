@@ -219,9 +219,10 @@ limits (2 at once, 8 server-wide): `compact`, `memory_edit`, `personality_genera
 | Op | Request | Response (live unless noted) |
 |---|---|---|
 | `status` | `{"op":"status"}` | `{"ok":true,"mode":"Auto","model":"","provider":"","ready":false,"version":"0.1.0"}` (`mode` is exactly `Manual`, `Auto` or `Bypass`; `ready` = a provider is chosen) |
-| `chats` | `{"op":"chats"}` | `{"ok":true,"chats":[{"id":"c1794509120577","pinned":true,"title":"run it","updated":1794509131852}]}` newest first, at most 60 |
+| `chats` | `{"op":"chats"}` | `{"ok":true,"chats":[{"id":"c1794509120577","pinned":true,"title":"run it","title_set":false,"updated":1794509131852}]}` newest first, at most 60 |
 | `chat` | `{"op":"chat","id":"<id>"}` | `{"ok":true,"id":"...","title":"run it","entries":[{"kind":"msg-user","text":"run it"},{"kind":"msg-tool","text":"▸ zohara_shell  cmd: echo hi"},{"kind":"msg-tool-out","text":"✓ hi"},{"kind":"msg-ai","text":"Hello from the fake model."}],"takes":[{"count":2,"current":0,"nth":0}]}` ; entry kinds `msg-user`, `msg-ai`, `msg-tool`, `msg-tool-out`, `msg-error`; a user entry may carry `"attach":[{"kind":"image","name":"a.png","size":70,"thumb":"data:..."},{"kind":"text","name":"n.txt","size":26}]`; unknown id: `{"ok":false,"error":"that chat is gone"}` |
 | `switch` | `{"op":"switch","id":"<id>","nth":0,"delta":-1}` | the same body as `chat` for the chosen take; `{"ok":false,"error":"There is no such take."}` at the ends |
+| `chat_rename` | `{"op":"chat_rename","id":"<id>","title":"<new title>"}` | `{"ok":true,"id":"<id>","title":"<clean title>","title_set":true}`; the title is trimmed and runs of white space become one space, 1 to 80 characters, no control characters, else `{"ok":false,"error":"..."}`; unknown id: `"that chat is gone"`; the chat's `updated` does not change (the list keeps its order); a renamed chat keeps the person's title (`title_set` is true in `chats`, and a save from a window with the old title never takes it back); also on a restricted account (own chats only) |
 | `delete_chat` | `{"op":"delete_chat","id":"<id>"}` | `{"ok":true}` (also for an unknown id) |
 | `delete_all_chats` | `{"op":"delete_all_chats"}` | `{"ok":true,"deleted":3}` |
 | `pin_chat` | `{"op":"pin_chat","id":"<id>","on":true}` | `{"ok":true}` |
