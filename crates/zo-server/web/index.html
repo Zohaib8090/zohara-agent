@@ -3559,6 +3559,13 @@ function connPerms(box, name, r) {
   if (r.status !== "connected") { box.innerHTML = `<div class="settings-row"><div class="col"><div class="pc-meta2">${r.status === "sign_in" ? "Sign in to see this connector's tools." : "The tools show here once the connector answers."}</div></div></div>`; return; }
   if (!r.tools.length) { box.innerHTML = '<div class="settings-row"><div class="col"><div class="pc-meta2">This connector has no tools.</div></div></div>'; return; }
   const pretty = n => n.replace(/[_-]+/g, " ").replace(/^\w/, c => c.toUpperCase());
+  /* every tool of the connector at once */
+  const allSegs = [];
+  const top = document.createElement("div"); top.className = "cn-gh"; top.style.textTransform = "none"; top.style.letterSpacing = "0"; top.style.fontSize = "13px";
+  top.innerHTML = "<span>All " + r.tools.length + " tools</span>";
+  const topSeg = connSeg("", async v => { topSeg.set(v); for (const [t, seg] of allSegs) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; seg.set(v); } catch {} } toast("Every tool: " + CONN_PERMS.find(p => p[0] === v)[1]); });
+  const same = r.tools.every(t => (t.permission || "default") === (r.tools[0].permission || "default")); if (same) topSeg.set(r.tools[0].permission || "default");
+  top.appendChild(topSeg); box.appendChild(top);
   const groups = [["Tools that only read", r.tools.filter(t => t.read_only)], ["Tools that can change things", r.tools.filter(t => !t.read_only)]];
   for (const [title, list] of groups) {
     if (!list.length) continue;
@@ -3574,7 +3581,7 @@ function connPerms(box, name, r) {
       const td = document.createElement("div"); td.className = "td"; td.textContent = t.description || ""; td.title = t.description || "";
       col.append(tn, td);
       const seg = connSeg(t.permission || "default", async v => { const was = t.permission || "default"; seg.set(v); try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; } catch (e) { seg.set(was); toast(e.message); } });
-      segs.push([t, seg]); it.append(col, seg); box.appendChild(it);
+      segs.push([t, seg]); allSegs.push([t, seg]); it.append(col, seg); box.appendChild(it);
     }
     all.onchange = async () => { const v = all.value; if (!v) return; for (const [t, seg] of segs) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; seg.set(v); } catch {} } all.value = ""; toast(title + ": " + CONN_PERMS.find(p => p[0] === v)[1]); };
   }
