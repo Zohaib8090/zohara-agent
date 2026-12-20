@@ -227,7 +227,7 @@ pub fn build(p: &Provider, base_url: &str, key: Option<&str>, model: &str, syste
             }).collect();
             // top-level cache_control: the provider keeps the start of the conversation (tools, instructions, earlier messages) in its
             // cache, so a long chat is read at a fraction of the price and much faster
-            let mut body = json!({ "model": model, "max_tokens": 4096, "messages": messages });
+            let mut body = json!({ "model": model, "max_tokens": anthropic_max_tokens(model, p.is_custom()), "messages": messages });
             // (only Anthropic itself is told to cache: another server may refuse a field it does not know)
             if !p.is_custom() {
                 body["cache_control"] = json!({ "type": "ephemeral" });
@@ -1698,5 +1698,32 @@ mod responses_tests {
         acc.feed(Protocol::OpenAiResponses, r#"data: {"type":"response.created"}"#).unwrap();
         acc.feed(Protocol::Anthropic, r#"data: {"type":"message_start","message":{}}"#).unwrap();
         assert_eq!(acc.foreign(), None);
+    }
+}
+
+/// How long one answer may be. 4096 tokens cut a whole web page or app file off in the middle (the preview then had no file to
+/// run); newer Claude models write far more in one answer. Older models refuse a value over their own limit, and a server that is
+/// not Anthropic's gets a middle value.
+pub(crate) fn anthropic_max_tokens(model: &str, custom: bool) -> u32 {
+    let m = model.to_ascii_lowercase();
+    if m.contains("claude-3-haiku") || m.contains("claude-3-opus") || m.contains("claude-3-sonnet") {
+        4096
+    } else if m.contains("claude-3-5") {
+        8192
+    } else if custom {
+        16000
+    } else {
+        32000
+    }
+}
+
+#[cfg(test)]
+mod max_tokens_tests {
+    #[test]
+    fn long_answers_fit_and_old_models_keep_their_limit() {
+        assert_eq!(super::anthropic_max_tokens("claude-3-haiku-20240307", false), 4096);
+        assert_eq!(super::anthropic_max_tokens("claude-3-5-sonnet-latest", false), 8192);
+        assert_eq!(super::anthropic_max_tokens("claude-sonnet-4-5", false), 32000);
+        assert_eq!(super::anthropic_max_tokens("glm-4.6", true), 16000);
     }
 }
