@@ -626,6 +626,10 @@ fn route(app: Arc<App>, mut req: Request) {
     if preview::is_preview_host(&req) {
         return preview::serve_origin(req, &path);
     }
+    // a connector's sign-in page sends the person back here (a plain browser visit: no token, the state names whose sign-in it is)
+    if method == Method::Get && path == "/api/mcp/oauth/callback" {
+        return mcp_oauth_callback(&app, req);
+    }
     // The two calls a device makes before it is signed in are for programs (the app, `zo`), never for another web page: no
     // cross-site permission at all, and a request that carries an Origin (only browsers send one) is refused. Otherwise any page could
     // start a sign-in from its visitor's own address and show the visitor the code.
@@ -854,6 +858,12 @@ fn route(app: Arc<App>, mut req: Request) {
                 let (status, out) = link::op_http(&app, &who, &v);
                 return reply(&app, req, status, out);
             }
+            // a connector sign-in from the web comes back to this server's own address (see mcp_oauth_callback)
+            let signin = v.get("op").and_then(Value::as_str) == Some("mcp_signin_start");
+            if signin {
+                let base = app.public_url.clone().map(|u| u.trim_end_matches('/').to_string()).or_else(|| app.no_auth.then(|| format!("http://{}", get_header(&req, "Host").unwrap_or_default()))).unwrap_or_default();
+                v["redirect"] = json!(format!("{base}/api/mcp/oauth/callback"));
+            }
             // these ask a model (up to minutes): they count as a running answer, like /api/send
             let _run = if v.get("op").and_then(Value::as_str).is_some_and(op_uses_model) {
                 match lease.permit_send() {
@@ -869,6 +879,11 @@ fn route(app: Arc<App>, mut req: Request) {
             if scheduled {
                 cloudrun::refresh(&app, &tenant);
             }
+            if signin {
+                if let Some(state) = r.as_ref().ok().and_then(|r| r["state"].as_str()) {
+                    oauth_states_put(state, &tenant.id, who.admin);
+                }
+            }
             match r {
                 Ok(r) => reply(&app, req, 200, r),
                 Err(e) => reply(&app, req, 502, json!({"ok": false, "error": e})),
@@ -879,6 +894,68 @@ fn route(app: Arc<App>, mut req: Request) {
 
 /// Does the request come from this server's own page? Browsers send `Origin` on every POST: another site's page is refused. Programs
 /// (`zo`, curl) send none. A terminal is the most powerful thing the API has, so this is checked on top of the sign-in.
+/// Web sign-ins to connectors that wait for the person to come back: state -> (tenant, admin, started).
+fn oauth_states() -> &'static Mutex<HashMap<String, (String, bool, Instant)>> {
+    static M: std::sync::OnceLock<Mutex<HashMap<String, (String, bool, Instant)>>> = std::sync::OnceLock::new();
+    M.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn oauth_states_put(state: &str, tenant: &str, admin: bool) {
+    let mut m = oauth_states().lock().unwrap_or_else(|e| e.into_inner());
+    m.retain(|_, v| v.2.elapsed() < Duration::from_secs(600));
+    if m.len() < 1000 {
+        m.insert(state.to_string(), (tenant.to_string(), admin, Instant::now()));
+    }
+}
+
+fn query_param(url: &str, key: &str) -> String {
+    let q = url.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let raw = q.split('&').find_map(|p| p.strip_prefix(&format!("{key}="))).unwrap_or("");
+    let b = raw.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < b.len() => {
+                match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
+                    Ok(v) => {
+                        out.push(v);
+                        i += 2;
+                    }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).chars().take(4096).collect()
+}
+
+/// The page a connector's sign-in comes back to: the code is traded for the tokens for the person whose sign-in it was.
+fn mcp_oauth_callback(app: &Arc<App>, req: Request) {
+    let url = req.url().to_string();
+    let (state, code, error) = (query_param(&url, "state"), query_param(&url, "code"), query_param(&url, "error"));
+    let found = oauth_states().lock().unwrap_or_else(|e| e.into_inner()).remove(&state);
+    let message = match found {
+        None => "This sign-in is not waiting any more. Start it again in Zohara Agent: Settings > Connected apps.".to_string(),
+        Some((id, admin, _)) => match app.tenants.acquire(&id, admin, Instant::now()) {
+            Err(_) => "Zohara Agent could not finish the sign-in right now. Try again in a moment.".to_string(),
+            Ok(lease) => {
+                let tenant = lease.tenant(!admin);
+                match op(&for_service(json!({"op": "mcp_signin_finish", "state": state, "code": code, "error": error}), &tenant)) {
+                    Ok(r) if r["ok"] != false => r["message"].as_str().unwrap_or("Signed in.").to_string(),
+                    Ok(r) => r["error"].as_str().unwrap_or("The sign-in did not finish.").to_string(),
+                    Err(e) => e,
+                }
+            }
+        },
+    };
+    let md = format!("# {}\n\nYou can close this tab and go back to Zohara Agent.", message.replace('\n', " "));
+    html(app, req, pages::page("Zohara Agent sign-in", &md), pages::PLAIN_CSP);
+}
+
 fn same_origin(app: &App, req: &Request) -> bool {
     let Some(origin) = get_header(req, "Origin") else { return true };
     let Some(host) = get_header(req, "Host") else { return false };

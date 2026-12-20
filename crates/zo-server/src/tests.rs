@@ -599,6 +599,17 @@ fn whoami_has_the_shape_the_web_page_reads() {
 }
 
 #[test]
+fn a_connector_sign_in_that_nobody_started_finishes_nothing() {
+    let r = rig(&[], "", 200, 600);
+    let res = ureq::get(&format!("{}/api/mcp/oauth/callback?code=abc&state=nobody-started-this", r.base)).call().unwrap();
+    assert_eq!(res.header("Content-Security-Policy"), Some(pages::PLAIN_CSP));
+    let t = res.into_string().unwrap();
+    assert!(t.contains("not waiting any more") && !t.contains("<script"), "{t}");
+    assert_eq!(super::query_param("/x?state=a%2Bb+c&code=1", "state"), "a+b c");
+    assert_eq!(super::query_param("/x?state=%zz%", "state"), "%zz%");
+}
+
+#[test]
 fn the_preview_page_is_isolated_and_its_files_stay_in_their_folder() {
     let r = rig(&[], "", 200, 600);
     let page = ureq::get(&format!("{}/preview", r.base)).call().unwrap();

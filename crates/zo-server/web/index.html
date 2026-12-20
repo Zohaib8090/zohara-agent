@@ -395,6 +395,7 @@ select optgroup{background:var(--card);color:var(--accent);font-size:11px;font-w
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--raise);color:var(--dim);margin-left:6px;vertical-align:middle}.chip.ok{color:#3FB950}.chip.warn{color:var(--danger)}
 .ok{color:#3FB950}.bad{color:var(--danger)}
 .btn.mini{padding:3px 10px;font-size:12px;margin-left:8px}
+.conn-st{display:block;font-size:12px;color:var(--dim);margin-top:2px}.conn-st.ok{color:#3FB950}.conn-st.bad{color:var(--danger)}
 .mlist{margin-top:8px;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--input)}
 .mrow{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:13px}.mrow:last-child{border-bottom:none}.mrow:hover{background:var(--hov)}.mrow.sel{background:var(--hov);box-shadow:inset 3px 0 0 var(--accent)}
 .mname{flex:1;min-width:0;overflow-wrap:anywhere}.mgrp{padding:6px 12px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);background:var(--hov);border-bottom:1px solid var(--line);position:sticky;top:0}.msub{display:block;font-size:11px;color:var(--dim);font-weight:400}.mrec{font-size:10px;font-weight:600;padding:1px 6px;border-radius:8px;background:var(--accent);color:#fff;margin-left:6px;white-space:nowrap}.mnone{padding:14px;font-size:13px;color:var(--dim)}
@@ -3082,9 +3083,9 @@ async function pageModel(b) {
   b.appendChild(head("Profiles"));
   const rows = prof.profiles.map(p => {
     const on = prof.active === p.id, c = document.createElement("div"); c.className = "acts";
-    const u = btn(on ? "In use" : "Use", on ? "" : "primary", async () => { try { await op("profile_use", { id: p.id }); refresh(); } catch (e) { toast(e.message); } }); u.disabled = on;
+    const u = btn(on ? "In use" : "Use", on ? "" : "primary", async () => { if (u.disabled) return; u.disabled = true; try { await op("profile_use", { id: p.id }); refresh(); } catch (e) { toast(e.message); u.disabled = false; } }); u.disabled = on;
     const rn = btn("Rename", "", () => { const w = document.createElement("div"); w.innerHTML = '<div class="field-label">Name</div><input class="field-input" maxlength="40">'; const i = w.querySelector("input"); i.value = p.name;
-      const go = btn("Save", "primary", async () => { try { await op("profile_rename", { id: p.id, name: i.value }); dlg.close(); refresh(); } catch (e) { toast(e.message); } }); i.onkeydown = e => { if (e.key === "Enter") go.click(); };
+      const go = btn("Save", "primary", async () => { if (go.disabled) return; if (!i.value.trim()) { toast("Give the profile a name."); return; } go.disabled = true; try { await op("profile_rename", { id: p.id, name: i.value.trim() }); dlg.close(); refresh(); } catch (e) { toast(e.message); go.disabled = false; } }); i.onkeydown = e => { if (e.key === "Enter") go.click(); };
       const dlg = sheet("Rename profile", w, [btn("Cancel", "", () => dlg.close()), go]); i.focus(); i.select(); });
     const dl = btn("Delete", "danger", () => confirmBox("Delete " + p.name + "?", "The profile and its pinned models are removed. Chats stay.", "Delete", async () => { try { await op("profile_delete", { id: p.id }); refresh(); } catch (e) { toast(e.message); } }));
     c.append(u, rn, dl);
@@ -3099,7 +3100,7 @@ async function pageModel(b) {
     return r;
   });
   const nw = btn("New profile…", "primary", () => { const w = document.createElement("div"); w.innerHTML = '<div class="field-label">Name</div><input class="field-input" maxlength="40" placeholder="Fast, Deep, Work"><div class="field-hint">It starts from the provider and model in use now.</div>'; const i = w.querySelector("input");
-    const go = btn("Create", "primary", async () => { try { await op("profile_create", { name: i.value }); dlg.close(); refresh(); } catch (e) { toast(e.message); } }); i.onkeydown = e => { if (e.key === "Enter") go.click(); };
+    const go = btn("Create", "primary", async () => { if (go.disabled) return; if (!i.value.trim()) { toast("Give the profile a name."); return; } go.disabled = true; try { await op("profile_create", { name: i.value.trim() }); dlg.close(); refresh(); } catch (e) { toast(e.message); go.disabled = false; } }); i.onkeydown = e => { if (e.key === "Enter") go.click(); };
     const dlg = sheet("New profile", w, [btn("Cancel", "", () => dlg.close()), go]); i.focus(); });
   b.appendChild(cardOf(...rows, row(rows.length ? "Add another" : "No profiles yet", "A profile is a preset: a provider, a model, its address, how hard it thinks and the models you pinned. Switch between them in one click from the model button.", nw)));
   b.insertAdjacentHTML("beforeend", '<div class="note" id="syncNote">Profiles, pinned models and MCP addresses sync from your desktop when you are signed in there. <a href="#" id="toSync">Open Desktop sync</a></div>');
@@ -3308,11 +3309,68 @@ async function pageApps(b) {
       c.prepend(ac);
     }
     c.append(sw, rm);
-    return row(s.name, (s.address || s.command || "") + (!s.address && s.command ? " · runs on the desktop" : "") + (s.address_changed ? " · Address changed: the directory now lists " + s.address_changed + ". It is held until you decide." : ""), c);
+    const r0 = row(s.name, (s.address || s.command || "") + (!s.address && s.command ? " · runs on the desktop" : "") + (s.address_changed ? " · Address changed: the directory now lists " + s.address_changed + ". It is held until you decide." : ""), c);
+    const remote = /^https?:\/\//i.test(s.command || s.address || "");
+    if (s.enabled && remote) connCheck(s.name, r0, c, redo);
+    return r0;
   });
   b.appendChild(cardOf(...rows, row(rows.length ? "Add more" : "No servers yet", "Add a server by its web address, or paste a config.", acts)));
   b.insertAdjacentHTML("beforeend", '<div class="note">Servers that run a program on your computer (command or stdio) can only be added and run on the desktop. Remote servers sync from your desktop when you are signed in there. <a href="#" id="toSync2">Open Desktop sync</a></div>');
   $("toSync2").onclick = e => { e.preventDefault(); settingsPage("sync"); };
+}
+/* ---------- Connected apps: each server's state (connected / needs a sign-in / error), its sign-in from the web, and what each of
+   its tools may do (allow: never asks; ask: always asks; never: refused; default: the permission mode). The sign-in page sends the
+   person back to /api/mcp/oauth/callback on this server, which keeps the tokens for their account only. */
+async function connCheck(name, rowEl, acts, redo) {
+  const st = document.createElement("span"); st.className = "conn-st"; st.textContent = "Checking…"; rowEl.querySelector(".pc-meta2")?.after(st);
+  let r; try { r = await op("mcp_check", { name }); } catch (e) { st.textContent = "Could not check: " + e.message; st.classList.add("bad"); return; }
+  const mk = (t, cls, fn) => { const x = btn(t, cls, fn); acts.prepend(x); return x; };
+  if (r.status === "connected") {
+    st.textContent = "Connected · " + r.tools.length + (r.tools.length === 1 ? " tool" : " tools"); st.classList.add("ok");
+    if (r.signed_in) mk("Sign out", "", () => confirmBox("Sign out of " + name + "?", "Zohara Agent forgets this sign-in. You can sign in again any time.", "Sign out", async () => { try { toast((await op("mcp_signout", { name })).message); redo(); } catch (e) { toast(e.message); } }));
+    mk("Tools", "", () => connTools(name, r.tools));
+  } else if (r.status === "sign_in") {
+    st.textContent = "Needs you to sign in"; st.classList.add("bad");
+    if (r.can_sign_in) mk(r.signed_in ? "Reconnect" : "Sign in", "primary", () => connSignIn(name, redo));
+  } else {
+    st.textContent = "Not working: " + (r.message || "unknown error"); st.classList.add("bad");
+    mk("Retry", "", redo);
+    if (r.signed_in) mk("Reconnect", "", () => connSignIn(name, redo));
+  }
+}
+async function connSignIn(name, redo) {
+  /* the tab is opened in the click, so no pop-up blocker stops it; it gets its address once the server has made the sign-in page */
+  const w = window.open("about:blank", "_blank");
+  let r; try { r = await op("mcp_signin_start", { name }); } catch (e) { if (w) w.close(); toast(e.message); return; }
+  let url = ""; try { const u = new URL(r.url); if (u.protocol === "https:") url = u.href; } catch {}
+  if (!url) { if (w) w.close(); toast("The server gave no sign-in page."); return; }
+  if (w) { w.opener = null; w.location.href = url; } else window.open(url, "_blank", "noopener");
+  toast("Sign in to " + name + " in the new tab. This page updates when you are done.", 5000);
+  const until = Date.now() + 9 * 60 * 1000;
+  const t = setInterval(async () => {
+    if (Date.now() > until || nav !== "settings") return clearInterval(t);
+    try { const c = await op("mcp_check", { name }); if (c.status === "connected") { clearInterval(t); toast("Signed in to " + name); redo(); } } catch {}
+  }, 4000);
+}
+function connTools(name, tools) {
+  const w = document.createElement("div");
+  const hint = document.createElement("div"); hint.className = "field-hint"; hint.textContent = "Default follows your permission mode: tools that only read run in Auto, the others ask first. Allow never asks, Ask always asks (except in Bypass), Never turns the tool off."; w.appendChild(hint);
+  const groups = [["Read-only tools", tools.filter(t => t.read_only)], ["Tools that can change things", tools.filter(t => !t.read_only)]];
+  for (const [title, list] of groups) {
+    if (!list.length) continue;
+    const h = document.createElement("div"); h.className = "field-label"; h.style.marginTop = "14px"; h.textContent = title; w.appendChild(h);
+    for (const t of list) {
+      const sel = document.createElement("select"); sel.style.width = "130px";
+      [["default", "Default"], ["allow", "Allow"], ["ask", "Ask first"], ["never", "Never"]].forEach(([v, l]) => sel.appendChild(new Option(l, v, false, (t.permission || "default") === v)));
+      sel.onchange = async () => { const was = t.permission; try { await op("mcp_tool_perm", { name, tool: t.name, perm: sel.value }); t.permission = sel.value; } catch (e) { sel.value = was || "default"; toast(e.message); } };
+      const r = row(t.name, t.description || "", sel); w.appendChild(r);
+    }
+  }
+  const all = document.createElement("div"); all.className = "acts"; all.style.marginTop = "14px";
+  const setAll = v => async () => { for (const t of tools) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; } catch {} } sh.close(); connTools(name, tools); };
+  all.append(btn("All to default", "", setAll("default")), btn("Allow all read-only", "", async () => { for (const t of tools.filter(x => x.read_only)) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: "allow" }); t.permission = "allow"; } catch {} } sh.close(); connTools(name, tools); }));
+  w.appendChild(all);
+  const sh = sheet(name + " tools", w, [btn("Done", "primary", () => sh.close())]);
 }
 /* ---------- Import (docs/MIGRATE.md): MCP servers and instructions from Claude Code, Claude Desktop, Codex, Gemini, Cursor, VS Code, Zed ----------
    Three ways in: files the person pastes or uploads (read by the server, never stored), "From my computer" through the desktop link (the

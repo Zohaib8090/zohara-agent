@@ -195,6 +195,57 @@ fn tenant_of(req: &Value) -> Result<tenant::Tenant, String> {
     tenant::Tenant::open(id, restricted)
 }
 
+/// Web sign-ins to MCP servers that wait for the person to come back: state -> (tenant, server, the prepared sign-in, started).
+fn mcp_signins() -> &'static Mutex<HashMap<String, (String, String, crate::mcp_oauth::Prepared, std::time::Instant)>> {
+    static M: std::sync::OnceLock<Mutex<HashMap<String, (String, String, crate::mcp_oauth::Prepared, std::time::Instant)>>> = std::sync::OnceLock::new();
+    M.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+const MCP_SIGNIN_SECS: u64 = 600;
+
+fn mcp_signin_start(name: &str, redirect: &str) -> Result<Value, String> {
+    if !(redirect.starts_with("https://") || redirect.starts_with("http://localhost") || redirect.starts_with("http://127.0.0.1")) || !redirect.ends_with("/api/mcp/oauth/callback") {
+        return Err("Signing in from here needs the web app's address.".into());
+    }
+    let cfg = crate::mcp_client::load_servers().into_iter().find(|x| x.name == name).ok_or("no such server")?;
+    if !cfg.command.starts_with("https://") && !cfg.command.starts_with("http://") {
+        return Err("This server runs a program on a computer; sign in to it there.".into());
+    }
+    let opts = crate::mcp_oauth::SignInOptions { client_id: cfg.client_id.clone(), client_secret: cfg.client_secret.clone(), callback_port: None, scope: cfg.scope.clone() };
+    let p = crate::mcp_oauth::prepare(&cfg.command, &opts, redirect)?;
+    let tenant = crate::tenant::current().map(|t| t.id).unwrap_or_default();
+    let mut m = mcp_signins().lock().unwrap_or_else(|e| e.into_inner());
+    m.retain(|_, v| v.3.elapsed().as_secs() < MCP_SIGNIN_SECS);
+    if m.len() > 200 {
+        return Err("Too many sign-ins are waiting. Try again in a few minutes.".into());
+    }
+    m.insert(p.state.clone(), (tenant, cfg.name.clone(), p.clone(), std::time::Instant::now()));
+    Ok(json!({"url": p.authorize_url, "state": p.state}))
+}
+
+fn mcp_signin_finish(state: &str, code: &str, error: &str) -> Result<Value, String> {
+    let tenant = crate::tenant::current().map(|t| t.id).unwrap_or_default();
+    let (owner, server, p, at) = mcp_signins().lock().unwrap_or_else(|e| e.into_inner()).remove(state).ok_or("This sign-in is not waiting any more. Start it again from Connected apps.")?;
+    if owner != tenant {
+        return Err("This sign-in belongs to someone else.".into());
+    }
+    if at.elapsed().as_secs() > MCP_SIGNIN_SECS {
+        return Err("The sign-in took too long. Start it again from Connected apps.".into());
+    }
+    if !error.is_empty() {
+        return Err(format!("The sign-in was not completed ({}).", error.chars().take(80).collect::<String>()));
+    }
+    if code.is_empty() || code.len() > 4096 {
+        return Err("The sign-in came back without a code.".into());
+    }
+    crate::mcp_oauth::complete(&server, &p, code)?;
+    let cfg = crate::mcp_client::load_servers().into_iter().find(|x| x.name == server).ok_or("The server was removed.")?;
+    match crate::mcp_client::test(&cfg) {
+        Ok(tools) => Ok(json!({"server": server, "message": format!("Signed in to {server}: {} tools.", tools.len())})),
+        Err(e) => Ok(json!({"server": server, "message": format!("Signed in to {server}, but it still says: {e}")})),
+    }
+}
+
 /// What a restricted tenant may not ask for, whatever the client says.
 fn restricted_refusal(op: &str, req: &Value) -> Option<&'static str> {
     if op.starts_with("machine") || op == "machines" {
@@ -870,8 +921,29 @@ fn handle(op: &str, req: &Value) -> Result<Value, String> {
             crate::mcp_client::save_servers(&all);
             for g in &gone {
                 crate::mcp_client::clear_secrets(g);
+                crate::mcp_client::clear_perms(&g.name);
             }
             Ok(json!({}))
+        }
+        // Connected apps: how one server is doing (connected with its tools, waiting for a sign-in, or an error)
+        "mcp_check" => {
+            let name = s(req, "name");
+            let cfg = crate::mcp_client::load_servers().into_iter().find(|x| x.name == name).ok_or("no such server")?;
+            Ok(crate::mcp_client::check(&cfg))
+        }
+        // the person's choice for one tool: allow (never asks), ask (always asks), never (refused), default (the permission mode)
+        "mcp_tool_perm" => {
+            crate::mcp_client::set_perm(s(req, "name"), s(req, "tool"), s(req, "perm"))?;
+            Ok(json!({}))
+        }
+        // signing in to a server from the web: the sign-in page comes back to the web app's own address ("redirect", set by the server)
+        "mcp_signin_start" => mcp_signin_start(s(req, "name"), s(req, "redirect")),
+        "mcp_signin_finish" => mcp_signin_finish(s(req, "state"), s(req, "code"), s(req, "error")),
+        "mcp_signout" => {
+            let name = s(req, "name");
+            let cfg = crate::mcp_client::load_servers().into_iter().find(|x| x.name == name).ok_or("no such server")?;
+            crate::ai::keys::clear(&crate::mcp_client::token_id(&cfg.name));
+            Ok(json!({"message": format!("Signed out of {name}.")}))
         }
         "mcp_toggle" => {
             let (name, on) = (s(req, "name"), req.get("enabled").and_then(Value::as_bool).unwrap_or(true));

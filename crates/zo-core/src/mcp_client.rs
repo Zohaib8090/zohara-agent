@@ -306,6 +306,69 @@ pub fn env_id(server: &str, var: &str) -> String {
 }
 
 /// Forgets everything a server left in the key store: its access token or sign-in, its secret header values and secret environment values.
+// ---------------------------------------------------------------------------------------------------------------------------
+// per-tool permissions (Settings > Connected apps > Tools): "allow" runs without asking, "ask" always asks, "never" is refused.
+// A tool with no choice follows the permission mode as before (a tool that says it only reads runs in Auto, others ask).
+
+fn perms_file() -> std::path::PathBuf {
+    audit::config_dir().join("mcp-permissions.json")
+}
+
+pub const PERMS: [&str; 3] = ["allow", "ask", "never"];
+
+/// { server: { tool: "allow" | "ask" | "never" } }
+pub fn load_perms() -> std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> {
+    std::fs::read_to_string(perms_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+pub fn perm_of(server: &str, tool: &str) -> Option<String> {
+    load_perms().get(server).and_then(|m| m.get(tool)).cloned()
+}
+
+/// Sets (or, with "default", removes) the choice for one tool.
+pub fn set_perm(server: &str, tool: &str, perm: &str) -> Result<(), String> {
+    if !PERMS.contains(&perm) && perm != "default" {
+        return Err("Choose allow, ask, never or default.".into());
+    }
+    let _g = SERVERS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = load_perms();
+    let m = all.entry(server.to_string()).or_default();
+    if perm == "default" {
+        m.remove(tool);
+    } else {
+        m.insert(tool.to_string(), perm.to_string());
+    }
+    all.retain(|_, m| !m.is_empty());
+    let _ = std::fs::create_dir_all(audit::config_dir());
+    std::fs::write(perms_file(), serde_json::to_string_pretty(&all).unwrap_or_default()).map_err(|e| e.to_string())
+}
+
+/// Forgets the choices for a server (it was removed).
+pub fn clear_perms(server: &str) {
+    let _g = SERVERS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = load_perms();
+    if all.remove(server).is_some() {
+        let _ = std::fs::write(perms_file(), serde_json::to_string_pretty(&all).unwrap_or_default());
+    }
+}
+
+/// What the Connected apps page shows for one server: connected (with its tools), waiting for a sign-in, or an error.
+pub fn check(cfg: &ServerConfig) -> Value {
+    let signed_in = crate::ai::keys::get(&token_id(&cfg.name)).is_some();
+    match Connection::start(cfg).and_then(|mut c| c.tools()) {
+        Ok(tools) => {
+            let perms = load_perms();
+            let mine = perms.get(&cfg.name);
+            serde_json::json!({"status": "connected", "signed_in": signed_in, "tools": tools.iter().map(|t| serde_json::json!({
+                "name": t.name, "description": t.description.chars().take(300).collect::<String>(), "read_only": t.read_only,
+                "permission": mine.and_then(|m| m.get(&t.name)).cloned().unwrap_or_else(|| "default".into()),
+            })).collect::<Vec<_>>()})
+        }
+        Err(e) if e.starts_with(NEEDS_SIGN_IN) => serde_json::json!({"status": "sign_in", "signed_in": signed_in, "message": e, "can_sign_in": is_url(&cfg.command)}),
+        Err(e) => serde_json::json!({"status": "error", "signed_in": signed_in, "message": e.chars().take(300).collect::<String>()}),
+    }
+}
+
 pub fn clear_secrets(cfg: &ServerConfig) {
     crate::ai::keys::clear(&token_id(&cfg.name));
     for h in &cfg.secret_headers {
@@ -684,9 +747,20 @@ impl External {
     pub fn execute(&mut self, public_name: &str, args: &Value, mode: Mode, approver: &dyn Approver) -> Result<String, String> {
         let tool = self.tools.iter().find(|t| t.public_name() == public_name).ok_or_else(|| format!("unknown tool: {public_name}"))?;
         let (server, name) = (tool.server.clone(), tool.name.clone());
+        // the person's own choice for this tool comes first (Settings > Connected apps > Tools)
+        let perm = perm_of(&server, &name);
+        if perm.as_deref() == Some("never") {
+            audit::log(public_name, args, "denied");
+            return Err(format!("The person turned off the tool \"{name}\" of \"{server}\" in Settings > Connected apps. Do not use it; say so if the job needs it."));
+        }
         // a tool that says it only reads is treated like our own reads; everything else of theirs asks first
         let risk = if tool.read_only { Risk::Read } else { Risk::Change };
-        if decide(mode, risk, None) == Decision::Ask {
+        let ask = match perm.as_deref() {
+            Some("allow") => false,
+            Some("ask") => mode != Mode::Bypass,
+            _ => decide(mode, risk, None) == Decision::Ask,
+        };
+        if ask {
             let text = format!("{}\nfrom the MCP server \"{server}\"", mcp::approval_text(&name, args)?);
             if !approver.approve(public_name, &text) {
                 audit::log(public_name, args, "denied");
@@ -781,6 +855,25 @@ done
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_choice_is_kept_per_server_and_default_removes_it() {
+        let _g = crate::store::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = crate::tenant::testkit::env_once();
+        let t = crate::tenant::testkit::fresh(false);
+        crate::tenant::scope(&t, || {
+            assert_eq!(perm_of("spotify", "play"), None);
+            set_perm("spotify", "play", "allow").unwrap();
+            set_perm("spotify", "delete_playlist", "never").unwrap();
+            assert_eq!(perm_of("spotify", "play").as_deref(), Some("allow"));
+            assert_eq!(perm_of("spotify", "delete_playlist").as_deref(), Some("never"));
+            assert!(set_perm("spotify", "play", "sometimes").is_err());
+            set_perm("spotify", "play", "default").unwrap();
+            assert_eq!(perm_of("spotify", "play"), None);
+            clear_perms("spotify");
+            assert_eq!(perm_of("spotify", "delete_playlist"), None);
+        });
+    }
     use crate::approval::Deny;
 
     use super::fake_server;

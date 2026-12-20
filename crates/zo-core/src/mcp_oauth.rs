@@ -200,8 +200,37 @@ fn get_json(url: &str) -> Result<Value, String> {
 
 // ---------------------------------------------------------------- the sign-in
 
-/// Signs in to the remote server at `mcp_url`. `open` shows the sign-in page to the person (it opens their browser).
+/// A sign-in that was started and waits for the person to come back with a code (see `prepare` and `complete`).
+#[derive(Clone, Debug)]
+pub struct Prepared {
+    /// The page to send the person to.
+    pub authorize_url: String,
+    pub state: String,
+    verifier: String,
+    redirect: String,
+    mcp_url: String,
+    client_id: String,
+    client_secret: Option<String>,
+    token_endpoint: String,
+    basic_auth: bool,
+}
+
+/// Signs in to the remote server at `mcp_url`. `open` shows the sign-in page to the person (it opens their browser), and the answer
+/// comes back to a local address on this computer.
 pub fn sign_in(server: &str, mcp_url: &str, opts: &SignInOptions, open: &dyn Fn(&str)) -> Result<(), String> {
+    // a local address to catch the answer
+    let listener = TcpListener::bind(("127.0.0.1", opts.callback_port.unwrap_or(0))).map_err(|e| format!("Could not open the local address for the sign-in (port {}): {e}", opts.callback_port.map_or("any".to_string(), |p| p.to_string())))?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let redirect = format!("http://127.0.0.1:{}/callback", listener.local_addr().map_err(|e| e.to_string())?.port());
+    let p = prepare(mcp_url, opts, &redirect)?;
+    open(&p.authorize_url);
+    let code = wait_for_code(&listener, &p.state, Duration::from_secs(240))?;
+    complete(server, &p, &code)
+}
+
+/// Steps 1 to 3 of a sign-in: find the server's sign-in, register Zohara Agent there with `redirect` (a local address on a computer,
+/// or the web app's own callback address on the cloud server) and make the page to send the person to.
+pub fn prepare(mcp_url: &str, opts: &SignInOptions, redirect: &str) -> Result<Prepared, String> {
     // 1. where does this server say its sign-in is?
     // The address may be the site itself (https://name.example.com) rather than its MCP address (…/mcp): try both.
     let trimmed = mcp_url.trim_end_matches('/');
@@ -221,19 +250,15 @@ pub fn sign_in(server: &str, mcp_url: &str, opts: &SignInOptions, open: &dyn Fn(
         }
     }
     let (mcp_url, header) = found.ok_or(last)?;
-    let mcp_url = mcp_url.as_str();
-    let meta_url = metadata_url(&header).unwrap_or_else(|| format!("{}/.well-known/oauth-protected-resource", origin(mcp_url)));
+    let meta_url = metadata_url(&header).unwrap_or_else(|| format!("{}/.well-known/oauth-protected-resource", origin(&mcp_url)));
     let resource_meta = get_json(&meta_url).ok();
-    let auth_server = resource_meta.as_ref().and_then(|m| m["authorization_servers"][0].as_str().map(str::to_string)).unwrap_or_else(|| origin(mcp_url));
+    let auth_server = resource_meta.as_ref().and_then(|m| m["authorization_servers"][0].as_str().map(str::to_string)).unwrap_or_else(|| origin(&mcp_url));
     let issuer = auth_server.trim_end_matches('/').to_string();
     let meta = get_json(&format!("{issuer}/.well-known/oauth-authorization-server")).or_else(|_| get_json(&format!("{issuer}/.well-known/openid-configuration")))?;
     let authorize = meta["authorization_endpoint"].as_str().ok_or("The server's sign-in has no authorization address.")?.to_string();
     let token_endpoint = meta["token_endpoint"].as_str().ok_or("The server's sign-in has no token address.")?.to_string();
 
-    // 2. a local address to catch the answer, and Zohara Agent registered as a client
-    let listener = TcpListener::bind(("127.0.0.1", opts.callback_port.unwrap_or(0))).map_err(|e| format!("Could not open the local address for the sign-in (port {}): {e}", opts.callback_port.map_or("any".to_string(), |p| p.to_string())))?;
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let redirect = format!("http://127.0.0.1:{}/callback", listener.local_addr().map_err(|e| e.to_string())?.port());
+    // 2. Zohara Agent registered as a client
     let methods = meta["token_endpoint_auth_methods_supported"].as_array().cloned().unwrap_or_default();
     let has = |m: &str| methods.iter().any(|x| x == m);
     // the server takes the secret in a Basic header only when it lists that method and not the form one
@@ -264,35 +289,36 @@ pub fn sign_in(server: &str, mcp_url: &str, opts: &SignInOptions, open: &dyn Fn(
         scopes.push("offline_access".into());
     }
 
-    // 3. send the person to the sign-in page and wait for them to come back
+    // 3. the page to send the person to
     let verifier = random_token(48);
     let state = random_token(16);
-    let url = format!(
+    let authorize_url = format!(
         "{authorize}{}response_type=code&client_id={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&state={}&resource={}{}",
         if authorize.contains('?') { "&" } else { "?" },
         encode(&client_id),
-        encode(&redirect),
+        encode(redirect),
         challenge(&verifier),
         encode(&state),
-        encode(mcp_url),
+        encode(&mcp_url),
         if scopes.is_empty() { String::new() } else { format!("&scope={}", encode(&scopes.join(" "))) }
     );
-    open(&url);
-    let code = wait_for_code(&listener, &state, Duration::from_secs(240))?;
+    Ok(Prepared { authorize_url, state, verifier, redirect: redirect.to_string(), mcp_url, client_id, client_secret, token_endpoint, basic_auth })
+}
 
-    // 4. trade the code for the tokens
-    let form = vec![("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", redirect.as_str()), ("code_verifier", verifier.as_str()), ("resource", mcp_url)];
-    let tokens = token_request(&token_endpoint, &client_id, client_secret.as_deref(), basic_auth, &form)?;
+/// Step 4: trades the code the person came back with for the tokens, and keeps them (for the current tenant) under `server`.
+pub fn complete(server: &str, p: &Prepared, code: &str) -> Result<(), String> {
+    let form = vec![("grant_type", "authorization_code"), ("code", code), ("redirect_uri", p.redirect.as_str()), ("code_verifier", p.verifier.as_str()), ("resource", p.mcp_url.as_str())];
+    let tokens = token_request(&p.token_endpoint, &p.client_id, p.client_secret.as_deref(), p.basic_auth, &form)?;
     let access = tokens["access_token"].as_str().ok_or("The server answered without a token.")?.to_string();
     let saved = Saved {
         access,
         refresh: tokens["refresh_token"].as_str().map(str::to_string),
-        client_id,
-        client_secret,
-        token_endpoint,
-        resource: Some(mcp_url.to_string()),
+        client_id: p.client_id.clone(),
+        client_secret: p.client_secret.clone(),
+        token_endpoint: p.token_endpoint.clone(),
+        resource: Some(p.mcp_url.clone()),
         expires_at: tokens["expires_in"].as_u64().map(|s| now() + s),
-        basic_auth,
+        basic_auth: p.basic_auth,
     };
     crate::ai::keys::set(&crate::mcp_client::token_id(server), &saved.to_json())
 }
