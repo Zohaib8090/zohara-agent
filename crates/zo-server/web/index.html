@@ -825,8 +825,24 @@ function previewBar(d, text) {
   }
   bar.querySelector(".pv-n").textContent = files.length + (files.length === 1 ? " file" : " files");
 }
+/* A chat can start from a project the Preview already holds (the person sent its errors or an element from there): the project's
+   files are sent with that message, and kept here as the chat's starting point, so the answers' changed files are laid over it */
+const PV_BASE = id => "zo-preview-base:" + id;
+function pvBase(id) { try { const v = JSON.parse(localStorage.getItem(PV_BASE(id)) || "null"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
+function pvBaseSet(id, files) { if (!id) return; try { localStorage.setItem(PV_BASE(id), JSON.stringify(files)); } catch {} }
+function pvProject() { try { const p = JSON.parse(localStorage.getItem(PREVIEW_KEY) || "null"); return p && p.files && typeof p.files === "object" ? p : null; } catch { return null; } }
+/* the project as fenced file blocks, the way the agent writes them, at most 190 KB */
+function pvProjectText(p) {
+  let out = "The project that the Preview runs now (" + Object.keys(p.files).length + " files). Change it by sending the changed files whole.\n";
+  for (const [path, code] of Object.entries(p.files)) {
+    const ext = (path.match(/\.(\w+)$/) || [, "text"])[1], block = "\n```" + ext + " file=" + path + "\n" + String(code).replace(/```/g, "ˋˋˋ") + "\n```\n";
+    if (out.length + block.length > 190 * 1024) { out += "\n(" + path + " and the rest were left out: too big.)"; break; }
+    out += block;
+  }
+  return out;
+}
 async function openPreview(d) {
-  const files = {};
+  const files = { ...pvBase(chatId) };
   for (const w of thread().querySelectorAll(".msg-ai-wrap")) { for (const f of projectFiles(w._text || "")) files[f.path] = f.code; if (w === d) break; }
   const project = { id: chatId || "draft", title: ($("title")?.textContent || "").trim(), files, at: Date.now() };
   try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(project)); } catch { toast("This project is too big to preview in the browser."); return; }
@@ -869,6 +885,13 @@ function pvPanel(show, fresh) {
   if (show && (fresh || !p.querySelector("iframe").src)) p.querySelector("iframe").src = "/preview?embed=1&t=" + Date.now();
   p.classList.toggle("hide", !show); document.body.classList.toggle("pv-open", !!show);
 }
+let pvFromPreview = false, pendingBase = null;
+/* the answer changed files and the Preview panel is open: run the new version at once */
+function pvAfterAnswer() {
+  if (!beta("preview") || !$("pvPanel") || $("pvPanel").classList.contains("hide")) return;
+  const ws = [...thread().querySelectorAll(".msg-ai-wrap")], last = ws[ws.length - 1];
+  if (last && projectFiles(last._text || "").length) setTimeout(() => openPreview(last), 200);
+}
 /* ask the open preview what it shows now (one answer, or nothing after a second) */
 function previewState() {
   if (!previewBC) return Promise.resolve("");
@@ -882,7 +905,7 @@ function previewState() {
 /* the preview's "Send errors to chat": the person pressed it, so the errors are sent to this chat at once (into the message box
    instead when an answer is still being written or something is already typed there) */
 function previewFix(t, now) {
-  const ta = $("text");
+  const ta = $("text"); pvFromPreview = true;
   if (!ta) { navigator.clipboard?.writeText(t); toast("Copied"); return; }
   const typed = ta.value.trim();
   ta.value = (typed ? ta.value + "\n\n" : "") + t;
@@ -1557,7 +1580,16 @@ async function send(opts) {
   let ai = null, acc = "", group = null, began = false, gotDone = false, answeredLabel = "";
   try {
     /* with the Preview panel open, the agent gets what the preview shows now (page as text, console, problems), so it can check its work */
-    if (!re && !dsk && beta("preview") && $("pvPanel") && !$("pvPanel").classList.contains("hide")) { const st = await previewState(); if (st) taken.attachments.push({ kind: "text", name: "preview-now.txt", text: st }); }
+    let pvSent = null;
+    if (!re && !dsk && beta("preview") && (pvFromPreview || ($("pvPanel") && !$("pvPanel").classList.contains("hide")))) {
+      const st = await previewState(); if (st) taken.attachments.push({ kind: "text", name: "preview-now.txt", text: st });
+      /* the project's files too, unless this chat's own answers already hold them all */
+      const p = pvProject(), mine = new Set(); thread().querySelectorAll(".msg-ai-wrap").forEach(w => projectFiles(w._text || "").forEach(f => mine.add(f.path)));
+      if (p && Object.keys(p.files).length && Object.keys(p.files).some(k => !mine.has(k))) { taken.attachments.push({ kind: "text", name: "preview-project.txt", text: pvProjectText(p) }); pvSent = p.files; }
+    }
+    pvFromPreview = false;
+    if (pvSent && chatId) pvBaseSet(chatId, { ...pvBase(chatId), ...pvSent });
+    pendingBase = pvSent && !chatId ? pvSent : null;
     const r = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ZO-Local": "1", Authorization: "Bearer " + await token() }, body: JSON.stringify({ text, chat: chatId, can_ask: true, ...(dsk ? { target: "desktop", device: runOn } : {}), ...(taken.attachments.length ? { attachments: taken.attachments } : {}), ...(re ? { edit: re.edit } : {}), ...(dsk ? {} : { mode: curMode() }), preview: beta("preview"), ...noteSendExtra() }) });
     if (r.status === 429) { const m = limitMsg(r); toast(m); throw new Error(m); }
     if (!r.ok || !r.body) { let j = {}; try { j = await r.json(); } catch {} throw new Error(j.error || "Error " + r.status); }
@@ -1570,9 +1602,9 @@ async function send(opts) {
         let ev; try { ev = JSON.parse(line); } catch { continue; }
         switch (ev.event) {
           case "stream": stream = ev.id; if (dsk) { const m = document.createElement("div"); m.className = "pc-meta"; m.textContent = "Running on your computer" + (ev.device ? " (" + String(ev.device).slice(0, 60) + ")" : ""); thread().appendChild(m); } break;
-          case "done": gotDone = true; clearWait(); break;
+          case "done": gotDone = true; clearWait(); pvAfterAnswer(); break;
           case "memory_updated": memShow(ev); break;
-          case "chat": if (!chatId || chatId !== ev.id) chatModeSet(ev.id, mode); chatId = ev.id; urlChat(ev.id); began = true; setTitle(ev.title || "Chat"); break;
+          case "chat": if (!chatId || chatId !== ev.id) chatModeSet(ev.id, mode); if (pendingBase) { pvBaseSet(ev.id, pendingBase); pendingBase = null; } chatId = ev.id; urlChat(ev.id); began = true; setTitle(ev.title || "Chat"); break;
           case "delta": clearWait(); endGroup(group); group = null; if (!ai) { ai = aiBox(); acc = ""; } acc += ev.text; setAi(ai, acc); break;
           case "text": if (!acc) { if (!ai) ai = aiBox(); acc = ev.text; setAi(ai, acc); } break;
           case "tool_start": clearWait(); ai = null; acc = ""; if (!group) group = newGroup(true); groupAdd(group, ev.summary || ev.name); scrollEnd(); break;
