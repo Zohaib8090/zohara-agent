@@ -776,7 +776,7 @@ function md(src) {
    where the feature shows. A feature is on when Beta is on and the person has not switched that one feature off. */
 const BETA_KEY = "zo-beta";
 const BETA_FEATURES = [
-  { id: "preview", name: "Live preview", sub: "When Zohara Agent builds a website or web app, a Preview button runs it in a tab of your browser (HTML, Vite, Next.js, small Node servers). Use Chrome or Edge on a computer." },
+  { id: "preview", name: "Live preview", sub: "When Zohara Agent builds a website or web app, a Preview button runs it in a tab of your browser (HTML, Vite, Next.js, small Node servers). Edit the code beside it, click a part of the page to change it, and roll back to any earlier version. Use Chrome or Edge on a computer." },
 ];
 function betaState() { try { const v = JSON.parse(localStorage.getItem(BETA_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
 function betaSave(st) { try { localStorage.setItem(BETA_KEY, JSON.stringify(st)); } catch {} }
@@ -842,10 +842,26 @@ function pvProjectText(p) {
   }
   return out;
 }
+/* the person's own edits and roll backs in the Preview (its code view and History), kept by the Preview page:
+   { path: { code (null: deleted), after } }, "after" = how many answers the chat had when they made it */
+function pvEdits(id) { try { const v = JSON.parse(localStorage.getItem("zo-preview-edits:" + id) || "null"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
+/* a short name for the version an answer makes, for the Preview's History: the person's message before it */
+function pvLabel(w) {
+  let u = w && w.previousElementSibling;
+  while (u && !(u.classList && u.classList.contains("msg-user-wrap"))) u = u.previousElementSibling;
+  let t = ((u && u.querySelector(".msg-user")?.textContent) || "").trim();
+  const ce = t.match(/^Click-to-edit in the Preview[\s\S]*?\nChange: ([^\n]+)/);
+  if (ce) t = "Edit: " + ce[1]; else if (/^The preview shows these errors/.test(t)) t = "Fixed the preview's errors";
+  t = t.split("\n")[0].replace(/\s+/g, " ");
+  return t ? (t.length > 60 ? t.slice(0, 57) + "…" : t) : "Version";
+}
 async function openPreview(d) {
-  const files = { ...pvBase(chatId) };
-  for (const w of thread().querySelectorAll(".msg-ai-wrap")) { for (const f of projectFiles(w._text || "")) files[f.path] = f.code; if (w === d) break; }
-  const project = { id: chatId || "draft", title: ($("title")?.textContent || "").trim(), files, at: Date.now() };
+  const files = { ...pvBase(chatId) }, edits = pvEdits(chatId || "draft"), ws = [...thread().querySelectorAll(".msg-ai-wrap")];
+  let k = 0;
+  const lay = (all) => { for (const [p, e] of Object.entries(edits)) if (e && (e.after === k || (all && (e.after > k || e.after === -1)))) { if (e.code == null) delete files[p]; else files[p] = String(e.code); } };
+  lay(false);
+  for (const w of ws) { for (const f of projectFiles(w._text || "")) files[f.path] = f.code; k++; lay(w === ws[ws.length - 1]); if (w === d) break; }
+  const project = { id: chatId || "draft", title: ($("title")?.textContent || "").trim(), files, at: Date.now(), after: k, label: pvLabel(d) };
   try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(project)); } catch { toast("This project is too big to preview in the browser."); return; }
   const open = await new Promise(res => {
     if (!previewBC) return res(false);

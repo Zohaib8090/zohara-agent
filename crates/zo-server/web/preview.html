@@ -31,7 +31,7 @@ header{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1
 .grow{flex:1}
 #status{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--raise);color:var(--dim)}
 #status.ok{color:var(--ok)}#status.bad{color:var(--danger)}#status.busy{color:var(--accent)}
-main{flex:1;min-height:0;position:relative;background:#fff}
+main{flex:1;min-height:0;position:relative;background:var(--bg)}
 iframe#frame{border:0;width:100%;height:100%;display:block;background:#fff}
 #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:var(--bg);color:var(--dim)}
 #empty h2{color:var(--text);font-weight:500;margin:0;font-size:20px}
@@ -67,6 +67,38 @@ iframe#frame{border:0;width:100%;height:100%;display:block;background:#fff}
 #log .err{color:var(--danger)}#log .note{color:var(--accent)}
 .embed .brand,.embed #title{display:none}.embed header{padding:6px 10px}
 @media(max-width:640px){#title{max-width:40vw}header{gap:6px}button,a.btn{padding:6px 9px}}
+main{display:flex}#stage{flex:1;min-width:0;position:relative;background:#fff}
+header button.on{border-color:var(--accent);color:var(--accent)}header .ic{font-family:ui-monospace,monospace;font-size:12.5px}header b.n{font-weight:500;color:var(--accent)}header b.n:empty{display:none}
+.embed header .lbl{display:none}
+#code{width:var(--codew,46%);min-width:0;display:flex;flex-direction:column;background:var(--code);color:var(--text)}
+#code.hide+.cv-grip{display:none}.cv-grip{flex:none;width:6px;cursor:col-resize;background:var(--line)}.cv-grip:hover,.cv-drag .cv-grip{background:var(--accent)}.cv-drag iframe{pointer-events:none}
+.cv-bar{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line);background:var(--card);font-size:12.5px;min-height:38px}
+.cv-bar button.small,.ask-h button.small,.hist-h button.small,.hv button.small,.cv-new button.small{padding:3px 8px;min-height:26px;font-size:12px}
+.cv-path{font:12.5px ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cv-state{color:var(--dim);font-size:11.5px}
+.cv-new{display:flex;gap:6px;padding:6px;border-bottom:1px solid var(--line)}.cv-new input,#askIn{flex:1;min-width:0;background:var(--raise);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
+.cv-body{flex:1;min-height:0;display:flex}
+.cv-files{width:170px;flex:none;overflow:auto;border-right:1px solid var(--line);padding:4px 0;font-size:12.5px;background:var(--card)}
+.cv-f{padding:3px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}.cv-f.in{padding-left:20px}.cv-f:hover{color:var(--text)}.cv-f.on{background:var(--raise);color:var(--text)}
+.cv-dir{padding:6px 10px 2px;color:var(--dim);font-size:11px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ed{flex:1;min-width:0;overflow:auto;font:12.5px/1.55 ui-monospace,"JetBrains Mono","Fira Code",monospace}
+.ed-in{display:flex;min-height:100%;min-width:max-content}
+.ed-g{position:sticky;left:0;z-index:1;margin:0;padding:8px 8px 8px 6px;min-width:42px;text-align:right;color:var(--dim);opacity:.7;background:var(--code);border-right:1px solid var(--line);user-select:none;font:inherit}
+.ed-c{position:relative;flex:1}
+.ed-hl,.ed-ta{margin:0;padding:8px 12px;font:inherit;white-space:pre;tab-size:2;letter-spacing:0;border:0}
+.ed-hl{pointer-events:none;color:var(--text)}
+.ed-ta{position:absolute;inset:0;width:100%;height:100%;resize:none;outline:0;overflow:hidden;background:transparent;color:transparent;caret-color:var(--text);-webkit-text-fill-color:transparent}
+.ed-ta::selection{background:rgba(95,212,212,.28);-webkit-text-fill-color:transparent}
+.hk{color:#C792EA}.hs{color:#C3E88D}.hc{color:#7F848E;font-style:italic}.hn{color:#F78C6C}.ht{color:#7EC4E0}.ha{color:#FFCB6B}.hf{color:#82AAFF}
+:root[data-theme=light] .hk{color:#7C3AED}:root[data-theme=light] .hs{color:#2E7D32}:root[data-theme=light] .hn{color:#C2410C}:root[data-theme=light] .ht{color:#0369A1}:root[data-theme=light] .ha{color:#A16207}:root[data-theme=light] .hf{color:#1D4ED8}
+#ask{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.35);padding:10px;z-index:5;display:flex;flex-direction:column;gap:8px}
+.ask-h{display:flex;align-items:center;gap:8px;font:12px ui-monospace,monospace;color:var(--accent)}.ask-h span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ask-row{display:flex;gap:8px}.ask-f{font-size:11.5px;color:var(--dim)}.ask-f:empty{display:none}
+#hist{position:absolute;top:8px;right:8px;width:min(380px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.35);z-index:6}
+.hist-h{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+.hv{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}.hv.on{background:var(--raise)}.hv-t{flex:1;min-width:0}
+.hv-l{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hv-s{font-size:11.5px;color:var(--dim)}.hv-now{font-size:11.5px;color:var(--accent);padding:0 6px}
+@media(max-width:640px){header .lbl{display:none}}
+@media(max-width:760px){main{flex-direction:column}#code{width:auto;height:var(--codew,46%)}.cv-grip{width:auto;height:6px;cursor:row-resize}.cv-files{width:120px}}
 </style>
 </head>
 <body>
@@ -76,12 +108,25 @@ iframe#frame{border:0;width:100%;height:100%;display:block;background:#fff}
   <span class="grow"></span>
   <span id="status">Waiting</span>
   <button id="restart" title="Install and start the project again" disabled>Restart</button>
+  <button id="cvBtn" title="Show the project's files and edit them; the page updates as you type"><span class="ic">{ }</span><span class="lbl">Code</span></button>
+  <button id="editBtn" title="Click a part of the page and say what to change; Zohara Agent changes only that part"><span class="ic">✎</span><span class="lbl">Edit</span></button>
+  <button id="histBtn" title="Earlier versions of the project: roll back in one click"><span class="ic">⟲</span><span class="lbl">History</span><b class="n"></b></button>
   <button id="fix" class="primary hide" title="Send the errors to the Zohara Agent chat so it can fix them">Send errors to chat</button>
   <button id="logsBtn" title="Console, elements, issues, network and the terminal">DevTools</button>
 </header>
 <main>
-  <iframe id="frame" title="Preview of the project" allow="clipboard-write"></iframe>
-  <div id="empty"><div class="spin hide" id="spin"></div><h2 id="emptyH">No project yet</h2><p id="emptyP">Ask Zohara Agent to build a site, then press Preview under its answer. The project shows up here.</p></div>
+  <section id="code" class="hide" aria-label="Code">
+    <div class="cv-bar"><span id="cvPath" class="cv-path">No file</span><span id="cvState" class="cv-state"></span><span class="grow"></span><button class="small" id="cvNewBtn" title="Add a file">New file</button><button class="small" id="cvDel" title="Delete this file">Delete</button><button class="small" id="cvClose" title="Hide the code">✕</button></div>
+    <div class="cv-new hide" id="cvNew"><input id="cvNewIn" placeholder="src/components/Card.jsx" autocomplete="off" spellcheck="false"><button class="small primary" id="cvNewGo">Add</button></div>
+    <div class="cv-body"><nav class="cv-files" id="cvList" aria-label="Files"></nav><div class="ed" id="cvWrap"><div class="ed-in"><pre class="ed-g" id="cvGut" aria-hidden="true">1</pre><div class="ed-c"><pre class="ed-hl" id="cvHl" aria-hidden="true"></pre><textarea class="ed-ta" id="cvTa" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="File contents"></textarea></div></div></div></div>
+  </section>
+  <div class="cv-grip" id="cvGrip" title="Drag to resize"></div>
+  <div id="stage">
+    <iframe id="frame" title="Preview of the project" allow="clipboard-write"></iframe>
+    <div id="empty"><div class="spin hide" id="spin"></div><h2 id="emptyH">No project yet</h2><p id="emptyP">Ask Zohara Agent to build a site, then press Preview under its answer. The project shows up here.</p></div>
+    <div id="ask" class="hide" role="dialog" aria-label="Change this part"><div class="ask-h"><span id="askEl"></span><button class="small" id="askX" title="Cancel">✕</button></div><div class="ask-row"><input id="askIn" placeholder="What should change? For example: make this bigger" autocomplete="off"><button class="primary" id="askGo">Change</button></div><div class="ask-f" id="askFile"></div></div>
+    <div id="hist" class="hide" role="dialog" aria-label="History"><div class="hist-h"><b>History</b><span class="grow"></span><button class="small" id="histX" title="Close">✕</button></div><div id="histList"></div></div>
+  </div>
 </main>
 <section id="logs" class="hide" aria-label="DevTools">
   <div class="dt-tabs" role="tablist">
@@ -463,11 +508,12 @@ function treeNode(n) {
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function paintPicked() {
   const x = dt.picked, side = $("elSide"); if (!x) return;
-  side.innerHTML = `<div class="el-info"><h4></h4><table></table><div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="small" data-a="send">Send to chat</button><button class="small" data-a="copy">Copy HTML</button></div></div>`;
+  side.innerHTML = `<div class="el-info"><h4></h4><table></table><div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="small" data-a="change">Change with AI</button><button class="small" data-a="send">Send to chat</button><button class="small" data-a="copy">Copy HTML</button></div></div>`;
   side.querySelector("h4").textContent = x.sel || x.tag;
   const rows = [["Tag", x.tag], ["Size", x.box.w + " × " + x.box.h + " at " + x.box.x + ", " + x.box.y], ...(x.id ? [["id", x.id]] : []), ...(x.cls ? [["class", x.cls]] : []), ...Object.entries(x.attrs || {}).slice(0, 8), ...(x.text ? [["Text", x.text]] : []), ...Object.entries(x.styles || {})];
   const tb = side.querySelector("table"); rows.forEach(([k, v]) => { const tr = document.createElement("tr"); const a = document.createElement("td"), b = document.createElement("td"); a.textContent = k; b.textContent = v; tr.append(a, b); tb.appendChild(tr); });
   side.querySelector('[data-a="send"]').onclick = () => sendToChat(elementText(x), false);
+  side.querySelector('[data-a="change"]').onclick = () => askShow(x);
   side.querySelector('[data-a="copy"]').onclick = () => navigator.clipboard?.writeText(x.html).then(() => status("Copied", "ok"));
 }
 function elementText(x) { return "In the preview, this element:\n```html\n" + x.html + "\n```\nSelector: " + x.sel + " (" + x.box.w + "×" + x.box.h + ")\nWhat I want changed: "; }
@@ -486,7 +532,11 @@ function sendToChat(text, now) {
   bc.addEventListener("message", on); bc.postMessage({ type: "fix", text, send: now });
   setTimeout(() => { bc.removeEventListener("message", on); if (answered) status(now ? "Sent to the chat" : "In the message box", "ok"); else navigator.clipboard?.writeText(text).then(() => status("Copied: paste it in the chat", "ok"), () => {}); }, 400);
 }
-$("dtPick").onclick = () => { $("dtPick").classList.toggle("on"); dtCmd("pick"); if ($("logs").classList.contains("hide")) $("logs").classList.remove("hide"); };
+$("dtPick").onclick = () => {
+  if (edit.on) { edit.on = false; $("editBtn").classList.remove("on"); $("dtPick").classList.add("on"); }   /* already picking: the pick now goes to DevTools */
+  else { $("dtPick").classList.toggle("on"); dtCmd("pick"); }
+  if ($("logs").classList.contains("hide")) $("logs").classList.remove("hide");
+};
 $("dtLevel").onchange = paintConsole;
 $("dtFilter").oninput = () => { if (dt.tab === "console") paintConsole(); else if (dt.tab === "network") paintNet(); else if (dt.tab === "issues") paintIssues(); };
 $("clearLog").onclick = () => {
@@ -516,7 +566,7 @@ addEventListener("message", e => {
     $("fix").classList.remove("hide"); if (dt.tab === "console") paintConsole(); dtBadge();
   } else if (m.t === "net") { dt.net.push({ m: String(m.m), s: +m.s || 0, u: String(m.u), ms: +m.ms || 0 }); if (dt.net.length > 1000) dt.net.shift(); if (dt.tab === "network") paintNet(); dtBadge(); }
   else if (m.t === "dom") { dt.tree = m.tree; const t = $("elTree"); t.textContent = ""; if (m.tree) t.appendChild(treeNode(m.tree)); else t.innerHTML = '<div class="dt-empty">The page has no body yet.</div>'; }
-  else if (m.t === "picked" && m.el) { dt.picked = m.el; $("dtPick").classList.remove("on"); dtShow("elements"); paintPicked(); }
+  else if (m.t === "picked" && m.el) { dt.picked = m.el; if (edit.on) { editToggle(false); paintPicked(); askShow(m.el); } else { $("dtPick").classList.remove("on"); dtShow("elements"); paintPicked(); } }
   else if (m.t === "issues") { dt.issues = Array.isArray(m.list) ? m.list : []; paintIssues(); dtBadge(); }
   else if (m.t === "snapshot") { const w = dt.waits.snapshot; if (w) { delete dt.waits.snapshot; w(m); } }
   else if (m.t === "ready") { dt.tree = null; dt.issues = null; if (dt.tab === "elements") dtCmd("dom"); if (dt.tab === "issues") setTimeout(() => dtCmd("audit"), 800); }
@@ -527,8 +577,8 @@ function showSealed(doc, label) {
   f.srcdoc = /<head[^>]*>/i.test(doc) ? doc.replace(/<head[^>]*>/i, m => m + shim) : shim + doc;
   hideScreen(); status(label, "ok");
 }
-async function liteRun(files, pkg, id) {
-  screen("Building the preview", "Compiling the project in this tab. The first time takes a few seconds.", true);
+async function liteRun(files, pkg, id, soft) {
+  if (!soft) screen("Building the preview", "Compiling the project in this tab. The first time takes a few seconds.", true);
   status("Building", "busy");
   try {
     const esb = await loadEsbuild();
@@ -591,9 +641,10 @@ function rootHtml(files) {
   return k || "";
 }
 
-async function run(project) {
-  const id = ++runId;
+async function run(project, opts = {}) {
+  const id = ++runId, soft = !!opts.soft;
   errors.length = 0; $("fix").classList.add("hide"); dtReset();
+  if (!soft) { cpNote(project, project.label || "Version", "agent"); if (!$("code").classList.contains("hide") && !cv.dirty) cvOpen(cv.path); }
   $("title").textContent = project.title || "";
   document.title = (project.title ? project.title + " · " : "") + "Zohara Preview";
   $("restart").disabled = false;
@@ -606,11 +657,13 @@ async function run(project) {
   const html = rootHtml(files);
   if (!pkg && !html) { screen("Nothing to show", "This project has no index.html and no package.json, so there is no page to open. Ask Zohara Agent for a web project."); status("Nothing to run", "bad"); return; }
 
-  screen("Starting the preview", n + (n === 1 ? " file" : " files") + ". The first start downloads the sandbox and the packages; this can take a little while.", true);
-  $("frame").removeAttribute("src"); $("frame").removeAttribute("srcdoc"); $("frame").removeAttribute("sandbox");
+  if (!soft) {
+    screen("Starting the preview", n + (n === 1 ? " file" : " files") + ". The first start downloads the sandbox and the packages; this can take a little while.", true);
+    $("frame").removeAttribute("src"); $("frame").removeAttribute("srcdoc"); $("frame").removeAttribute("sandbox");
+  }
   if (!await boot()) {
-    if (!pkg && html) return staticFallback(files, html);
-    if (pkg && liteKind(files, pkg) && await liteRun(files, pkg, id)) return;
+    if (!pkg && html) { mode = "static"; return staticFallback(files, html); }
+    if (pkg && liteKind(files, pkg)) { mode = "lite"; if (await liteRun(files, pkg, id, soft)) return; }
     log(bootErr, "note");
     const quick = pkg && liteKind(files, pkg) ? " The preview could not build it; the Terminal below says why, and Send errors to chat sends it to Zohara Agent." : "";
     if (quick) $("logs").classList.remove("hide");
@@ -620,6 +673,7 @@ async function run(project) {
     status("Needs its own tab", ""); return;
   }
   if (id !== runId) return;
+  mode = "vivari";
   await stopRunning();
   status("Copying files", "busy");
   await clearWorkdir();
@@ -689,6 +743,264 @@ async function stateText() {
   return parts.join("\n\n").slice(0, 20000);
 }
 
+
+/* ---------- the workspace: the code view, click-to-edit and checkpoints (Zohara Agent Beta, like the rest of the Preview) ----------
+   The person's own edits and roll backs change the project here and are kept for the chat in localStorage "zo-preview-edits:<chat>"
+   ({ path: { code (null: deleted), after } }, "after" = how many answers the chat had then), so the chat page lays them over the
+   answers' files the next time it opens the Preview, and the agent gets them with the next message (preview-project.txt). */
+const INST = Math.random().toString(36).slice(2);
+const EDITS = id => "zo-preview-edits:" + id;
+function writeProject(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); return true; } catch { status("Too big to keep in this browser", "bad"); return false; } }
+function saveOverlay(p, changes) {
+  if (!p || !p.id) return;
+  let o = {}; try { o = JSON.parse(localStorage.getItem(EDITS(p.id)) || "{}") || {}; } catch {}
+  const after = Number.isInteger(p.after) ? p.after : -1;
+  for (const [k, v] of Object.entries(changes)) o[k] = { code: v == null ? null : String(v), after };
+  try { localStorage.setItem(EDITS(p.id), JSON.stringify(o)); } catch {}
+}
+let mode = "";   /* how the project runs now: "vivari", "lite" or "static" */
+/* a change of the person's: keep it, note it as a checkpoint and show it in the page at once */
+async function applyEdits(changes, label, who) {
+  const p = readProject(); if (!p) return false;
+  const files = { ...p.files }, prev = filesHash(p.files || {});
+  for (const [k, v] of Object.entries(changes)) { if (v == null) delete files[k]; else files[k] = String(v); }
+  p.files = files; p.at = Date.now();
+  if (!writeProject(p)) return false;
+  saveOverlay(p, changes);
+  await cpNote(p, label || "Your edits", who || "you", prev);
+  try { bc.postMessage({ type: "edited", from: INST, id: p.id }); } catch {}
+  await liveUpdate(p, changes);
+  return true;
+}
+async function liveUpdate(p, changes) {
+  if (mode === "vivari" && wc && !Object.keys(changes).some(k => cleanPath(k) === "package.json")) {
+    try {
+      for (const [k, v] of Object.entries(changes)) {
+        const c = cleanPath(k); if (!c) continue; const f = ROOT + "/" + c;
+        if (v == null) await wc.fs.rm(f, { force: true }); else { if (c.includes("/")) await wc.fs.mkdir(f.slice(0, f.lastIndexOf("/")), { recursive: true }); await wc.fs.writeFile(f, String(v)); }
+      }
+      status("Updated", "ok"); return;
+    } catch (e) { log("Could not write the change into the sandbox: " + (e.message || e), "err"); }
+  }
+  return run(p, { soft: true });
+}
+
+/* ----- the code view: the project's files and an editor (line numbers, colours, Tab, Ctrl+S); changes show live ----- */
+const cv = { path: "", timer: 0, dirty: false, delArm: 0 };
+const cvFiles = () => (readProject() || {}).files || {};
+const cvKind = p => /\.(m?[jt]sx?|cjs)$/i.test(p) ? "js" : /\.(html?|svg|vue|svelte|xml)$/i.test(p) ? "html" : /\.(css|scss|less)$/i.test(p) ? "css" : /\.json$/i.test(p) ? "json" : "";
+const JS_KW = "abstract as async await break case catch class const continue debugger default delete do else enum export extends false finally for from function get if implements import in instanceof interface let new null of package private protected public readonly return set static super switch this throw true try type typeof undefined var void while with yield";
+const JS_RE = new RegExp("(\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$))|(\"(?:\\\\.|[^\"\\\\\\n])*\"?|'(?:\\\\.|[^'\\\\\\n])*'?|`(?:\\\\[\\s\\S]|[^`\\\\])*`?)|\\b(" + JS_KW.split(" ").join("|") + ")\\b|\\b(\\d[\\d_]*(?:\\.\\d+)?(?:e[+-]?\\d+)?|0x[\\da-f]+)\\b|(<\\/?[A-Za-z][\\w.:-]*|\\/?>)|\\b([A-Za-z_$][\\w$]*)(?=\\s*\\()", "gi");
+const CSS_RE = /(\/\*[\s\S]*?(?:\*\/|$))|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(@[\w-]+)|(#[\da-f]{3,8}\b|-?\d*\.?\d+(?:px|rem|em|%|vh|vw|s|ms|deg|fr)?\b)|([\w-]+)(?=\s*:[^;{}]*[;}\n])|(!important)/gi;
+const HTML_RE = /(<!--[\s\S]*?(?:-->|$))|(<\/?[A-Za-z][\w:-]*|\/?>)|("(?:[^"\n])*"?|'(?:[^'\n])*'?)|(\s[\w:@.-]+)(?==)/g;
+const JSON_RE = /("(?:\\.|[^"\\\n])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/gi;
+function hl(text, kind) {
+  if (!kind || text.length > 150000) return esc(text);
+  let out = "", at = 0, m;
+  const re = { js: JS_RE, css: CSS_RE, html: HTML_RE, json: JSON_RE }[kind]; re.lastIndex = 0;
+  const sp = (c, s) => '<span class="' + c + '">' + esc(s) + "</span>";
+  while ((m = re.exec(text))) {
+    if (!m[0]) { re.lastIndex++; continue; }
+    out += esc(text.slice(at, m.index)); at = m.index + m[0].length;
+    if (kind === "js") out += m[1] ? sp("hc", m[1]) : m[2] ? sp("hs", m[2]) : m[3] ? sp("hk", m[3]) : m[4] ? sp("hn", m[4]) : m[5] ? sp("ht", m[5]) : m[6] ? sp("hf", m[6]) : esc(m[0]);
+    else if (kind === "css") out += m[1] ? sp("hc", m[1]) : m[2] ? sp("hs", m[2]) : m[3] ? sp("hk", m[3]) : m[4] ? sp("hn", m[4]) : m[5] ? sp("ha", m[5]) : sp("hk", m[0]);
+    else if (kind === "html") out += m[1] ? sp("hc", m[1]) : m[2] ? sp("ht", m[2]) : m[3] ? sp("hs", m[3]) : sp("ha", m[0]);
+    else out += m[1] ? (m[2] ? sp("ha", m[1]) + esc(m[2]) : sp("hs", m[1])) : m[3] ? sp("hk", m[3]) : sp("hn", m[0]);
+  }
+  return out + esc(text.slice(at));
+}
+function cvPaint() {
+  const ta = $("cvTa"), t = ta.value;
+  $("cvHl").innerHTML = hl(t, cvKind(cv.path)) + "\n ";
+  const n = t.split("\n").length; let g = ""; for (let i = 1; i <= n; i++) g += i + "\n";
+  $("cvGut").textContent = g;
+}
+function cvList() {
+  const files = cvFiles(), box = $("cvList"); box.textContent = "";
+  const paths = Object.keys(files).filter(cleanPath).sort((a, b) => { const da = a.includes("/"), db = b.includes("/"); return da !== db ? (da ? 1 : -1) : a.localeCompare(b); });
+  let dir = null;
+  for (const p of paths) {
+    const d = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+    if (d !== dir) { dir = d; if (d) { const h = document.createElement("div"); h.className = "cv-dir"; h.textContent = d + "/"; box.appendChild(h); } }
+    const r = document.createElement("div"); r.className = "cv-f" + (p === cv.path ? " on" : "") + (d ? " in" : ""); r.textContent = p.slice(d ? d.length + 1 : 0); r.title = p;
+    r.onclick = () => cvOpen(p); box.appendChild(r);
+  }
+  if (!paths.length) box.innerHTML = '<div class="dt-empty">No files yet.</div>';
+}
+function cvOpen(path) {
+  if (cv.dirty) cvSave();
+  const files = cvFiles(); if (!(path in files)) path = Object.keys(files).find(p => /(^|\/)(index\.html|App\.[jt]sx?|page\.[jt]sx?|main\.[jt]sx?)$/.test(p)) || Object.keys(files)[0] || "";
+  cv.path = path; const ta = $("cvTa");
+  ta.value = path ? String(files[path]) : ""; ta.disabled = !path; ta.scrollTop = 0; $("cvWrap").scrollTop = 0; $("cvWrap").scrollLeft = 0;
+  $("cvPath").textContent = path || "No file"; $("cvState").textContent = ""; cv.dirty = false;
+  cvPaint(); cvList();
+}
+function cvShow(on) {
+  $("code").classList.toggle("hide", !on); $("cvBtn").classList.toggle("on", on);
+  if (on) cvOpen(cv.path);
+}
+function cvSave() {
+  clearTimeout(cv.timer); if (!cv.dirty || !cv.path) return;
+  cv.dirty = false; $("cvState").textContent = "Saved";
+  applyEdits({ [cv.path]: $("cvTa").value }, "Your edits", "you");
+}
+function cvInput() { cv.dirty = true; $("cvState").textContent = "Editing…"; cvPaint(); clearTimeout(cv.timer); cv.timer = setTimeout(cvSave, 700); }
+function cvKey(e) {
+  const ta = e.target, s = ta.selectionStart, en = ta.selectionEnd, v = ta.value;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); cvSave(); return; }
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const ls = v.lastIndexOf("\n", s - 1) + 1;
+    if (e.shiftKey) { const cut = v.slice(ls, ls + 2).match(/^ {1,2}|^\t/); if (cut) { ta.setRangeText("", ls, ls + cut[0].length, "preserve"); ta.selectionStart = Math.max(ls, s - cut[0].length); ta.selectionEnd = Math.max(ls, en - cut[0].length); } }
+    else if (s !== en && v.slice(s, en).includes("\n")) { const block = v.slice(ls, en).replace(/^/gm, "  "); ta.setRangeText(block, ls, en, "select"); }
+    else ta.setRangeText("  ", s, en, "end");
+    cvInput(); return;
+  }
+  if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    const ls = v.lastIndexOf("\n", s - 1) + 1, ind = v.slice(ls, s).match(/^[ \t]*/)[0], more = /[{[(>]\s*$/.test(v.slice(ls, s)) && !/<\/[^>]*>\s*$/.test(v.slice(ls, s)) ? "  " : "";
+    ta.setRangeText("\n" + ind + more, s, en, "end"); cvInput();
+  }
+}
+function cvNew() {
+  const row = $("cvNew"); row.classList.remove("hide"); const i = $("cvNewIn"); i.value = cv.path.includes("/") ? cv.path.slice(0, cv.path.lastIndexOf("/") + 1) : ""; i.focus();
+}
+async function cvNewGo() {
+  const p = cleanPath($("cvNewIn").value);
+  if (!p || !/\.[A-Za-z0-9]+$/.test(p)) { $("cvNewIn").focus(); status("Give the file a name like src/Card.jsx", "bad"); return; }
+  $("cvNew").classList.add("hide");
+  if (!(p in cvFiles())) await applyEdits({ [p]: "" }, "Your edits", "you");
+  cvOpen(p); $("cvTa").focus();
+}
+async function cvDelete() {
+  if (!cv.path) return;
+  const b = $("cvDel");
+  if (Date.now() - cv.delArm > 3000) { cv.delArm = Date.now(); b.textContent = "Delete " + cv.path.split("/").pop() + "?"; setTimeout(() => { if (Date.now() - cv.delArm >= 2900) b.textContent = "Delete"; }, 3000); return; }
+  cv.delArm = 0; b.textContent = "Delete"; const p = cv.path; cv.dirty = false; cv.path = "";
+  await applyEdits({ [p]: null }, "Your edits", "you"); cvOpen("");
+}
+
+/* ----- click-to-edit: pick an element, say what should change; the agent changes only that part ----- */
+const edit = { on: false, el: null };
+function editToggle(on) {
+  edit.on = on; $("editBtn").classList.toggle("on", on);
+  if (on) { $("dtPick").classList.remove("on"); askHide(); dtCmd("unpick"); dtCmd("pick"); status("Click the part of the page to change", "busy"); }
+  else { dtCmd("unpick"); if (/Click the part/.test($("status").textContent)) status("Running", "ok"); }
+}
+/* which files most likely hold the element: its id, its own text, then its classes */
+function whereIs(el) {
+  const files = cvFiles(), score = {};
+  const add = (needle, w, re) => { if (!needle || needle.length < 3) return; for (const [p, t] of Object.entries(files)) { if (/(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(p) || (re && !re.test(p))) continue; if (String(t).includes(needle)) score[p] = (score[p] || 0) + w; } };
+  const MARK = /\.(html?|[jt]sx?|vue|svelte|mdx?)$/i;
+  if (el.id) add(el.id, 4, MARK);
+  const txt = String(el.text || "").split("\n")[0].trim().slice(0, 40); add(txt, 3, MARK);
+  const cls = String(el.cls || "").split(/\s+/).filter(c => c.length > 2 && !/^(hover|focus|md|lg|sm|xl):/.test(c)).slice(0, 4);
+  cls.forEach(c => add(c, 1, MARK));
+  const mark = Object.entries(score).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  const css = Object.keys(files).filter(p => /\.(css|scss|less)$/i.test(p) && cls.some(c => String(files[p]).includes("." + c))).slice(0, 2);
+  return [...mark, ...css];
+}
+function askShow(el) {
+  edit.el = el; const a = $("ask"); a.classList.remove("hide");
+  $("askEl").textContent = (el.tag || "element") + (el.id ? "#" + el.id : "") + (el.cls ? "." + el.cls.split(" ").slice(0, 2).join(".") : "") + (el.text ? "  “" + el.text.split("\n")[0].slice(0, 40) + "”" : "");
+  const w = whereIs(el); $("askFile").textContent = w.length ? "Probably in " + w.join(", ") : "";
+  $("askIn").value = ""; setTimeout(() => $("askIn").focus(), 30);
+  dtCmd("hl", el.sel);
+}
+function askHide() { $("ask").classList.add("hide"); if (edit.el) dtCmd("hl", null); edit.el = null; }
+function editText(el, want) {
+  const w = whereIs(el);
+  return "Click-to-edit in the Preview. Change only this element (and only the CSS that styles it); keep the rest of the page exactly as it is.\n" +
+    "Element: " + el.sel + " (" + el.box.w + "×" + el.box.h + ")\n```html\n" + String(el.html || "").slice(0, 1500) + "\n```\n" +
+    (w.length ? "Probably in: " + w.join(", ") + "\n" : "") + "Change: " + want + "\nSend back only the files you change, whole.";
+}
+function askGo() {
+  const want = $("askIn").value.trim(), el = edit.el;
+  if (!el) return; if (!want) { $("askIn").focus(); return; }
+  sendToChat(editText(el, want), true); askHide();
+}
+
+/* ----- checkpoints: every version the agent sends (and the person's own edits) is kept here; one click rolls back ----- */
+const CP_MAX = 25, CP_BYTES = 12 * 1024 * 1024, cpMem = new Map();
+let cpDb = null;
+function cpOpen() {
+  if (cpDb) return cpDb;
+  cpDb = new Promise(res => { try { const r = indexedDB.open("zo-preview", 1); r.onupgradeneeded = () => r.result.createObjectStore("cp", { keyPath: "id" }); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch { res(null); } });
+  return cpDb;
+}
+async function cpGet(id) {
+  const db = await cpOpen(); if (!db) return cpMem.get(id) || [];
+  return new Promise(res => { try { const q = db.transaction("cp").objectStore("cp").get(id); q.onsuccess = () => res((q.result && q.result.list) || []); q.onerror = () => res([]); } catch { res(cpMem.get(id) || []); } });
+}
+async function cpPut(id, list) {
+  cpMem.set(id, list); const db = await cpOpen(); if (!db) return;
+  await new Promise(res => { try { const t = db.transaction("cp", "readwrite"); t.objectStore("cp").put({ id, list }); t.oncomplete = res; t.onerror = res; t.onabort = res; } catch { res(); } });
+}
+function filesHash(files) { const t = JSON.stringify(Object.keys(files).sort().map(k => [k, files[k]])); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + t.length.toString(36); }
+let cpCur = { id: "", list: [] };
+async function cpNote(p, label, who, prev) {
+  if (!p || !p.id) return;
+  const list = await cpGet(p.id), h = filesHash(p.files || {}), now = Date.now(), last = list[list.length - 1];
+  if (list.slice(-3).some(x => x.h === h)) { cpCur = { id: p.id, list }; cpPaint(); return; }
+  /* typing goes on in one "Your edits" version, as long as it starts from that version */
+  if (who === "you" && last && last.who === "you" && last.h === prev && now - last.at < 10 * 60 * 1000) Object.assign(last, { files: { ...p.files }, h, at: now });
+  else list.push({ at: now, label: String(label || "Version").slice(0, 80), who: who || "agent", files: { ...p.files }, h });
+  while (list.length > CP_MAX || (list.length > 2 && JSON.stringify(list).length > CP_BYTES)) list.shift();
+  await cpPut(p.id, list); cpCur = { id: p.id, list }; cpPaint();
+}
+const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+function cpDiff(a, b) { const A = a || {}, B = b || {}; let add = 0, del = 0, ch = 0; for (const k of Object.keys(B)) if (!(k in A)) add++; else if (A[k] !== B[k]) ch++; for (const k of Object.keys(A)) if (!(k in B)) del++; return [ch && ch + " changed", add && add + " new", del && del + " removed"].filter(Boolean).join(", ") || "no changes"; }
+function cpPaint() {
+  const box = $("histList"); if (!box) return;
+  const p = readProject(), now = p ? filesHash(p.files || {}) : "", list = cpCur.list;
+  $("histBtn").querySelector(".n").textContent = list.length > 1 ? list.length : "";
+  box.textContent = "";
+  if (!list.length) { box.innerHTML = '<div class="dt-empty">Each version of the project shows here: every change Zohara Agent makes, and your own edits.</div>'; return; }
+  let curIdx = -1; list.forEach((x, i) => { if (x.h === now) curIdx = i; });
+  for (let i = list.length - 1; i >= 0; i--) {
+    const x = list[i], r = document.createElement("div"); r.className = "hv" + (i === curIdx ? " on" : "");
+    const t = document.createElement("div"); t.className = "hv-t";
+    const a = document.createElement("div"); a.className = "hv-l"; a.textContent = (x.who === "you" ? "✎ " : "") + x.label;
+    const s = document.createElement("div"); s.className = "hv-s"; s.textContent = hm(x.at) + " · " + Object.keys(x.files).length + " files · " + (i ? cpDiff(list[i - 1].files, x.files) : "first version");
+    t.append(a, s); r.appendChild(t);
+    if (i === curIdx) { const b = document.createElement("span"); b.className = "hv-now"; b.textContent = "Now"; r.appendChild(b); }
+    else { const b = document.createElement("button"); b.className = "small"; b.textContent = "Roll back"; b.title = "Make the project this version again (you can come back with this list)"; b.onclick = () => cpRestore(i); r.appendChild(b); }
+    box.appendChild(r);
+  }
+}
+async function cpRestore(i) {
+  const x = cpCur.list[i], p = readProject(); if (!x || !p) return;
+  const changes = {};
+  for (const k of Object.keys(p.files)) if (!(k in x.files)) changes[k] = null;
+  for (const [k, v] of Object.entries(x.files)) if (p.files[k] !== v) changes[k] = v;
+  if (!Object.keys(changes).length) return;
+  cv.dirty = false; clearTimeout(cv.timer);
+  await applyEdits(changes, "Rolled back to " + x.label, "restore");
+  histShow(false); status("Rolled back to " + hm(x.at), "ok");
+  if (!$("code").classList.contains("hide")) cvOpen(cv.path);
+}
+function histShow(on) { $("hist").classList.toggle("hide", !on); $("histBtn").classList.toggle("on", on); if (on) cpPaint(); }
+async function cpLoad(p) { if (!p || !p.id) return; cpCur = { id: p.id, list: await cpGet(p.id) }; cpPaint(); }
+
+$("cvBtn").onclick = () => cvShow($("code").classList.contains("hide"));
+$("cvTa").addEventListener("input", cvInput); $("cvTa").addEventListener("keydown", cvKey);
+$("cvTa").addEventListener("blur", () => { if (cv.dirty) cvSave(); });
+$("cvNewBtn").onclick = cvNew; $("cvNewGo").onclick = cvNewGo; $("cvNewIn").onkeydown = e => { if (e.key === "Enter") cvNewGo(); else if (e.key === "Escape") $("cvNew").classList.add("hide"); };
+$("cvDel").onclick = cvDelete; $("cvClose").onclick = () => cvShow(false);
+$("editBtn").onclick = () => editToggle(!edit.on);
+$("askGo").onclick = askGo; $("askX").onclick = askHide; $("askIn").onkeydown = e => { if (e.key === "Enter") askGo(); else if (e.key === "Escape") askHide(); };
+$("histBtn").onclick = () => histShow($("hist").classList.contains("hide"));
+$("histX").onclick = () => histShow(false);
+addEventListener("keydown", e => { if (e.key === "Escape") { if (edit.on) editToggle(false); histShow(false); } });
+{ /* drag the edge between the code and the page */
+  const g = $("cvGrip");
+  g.onpointerdown = e => { e.preventDefault(); g.setPointerCapture(e.pointerId); document.body.classList.add("cv-drag");
+    const r = $("code").parentElement.getBoundingClientRect(), col = getComputedStyle($("code").parentElement).flexDirection === "column";
+    const move = ev => { const v = col ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width; document.documentElement.style.setProperty("--codew", Math.round(Math.max(.2, Math.min(.8, v)) * 100) + "%"); };
+    const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); document.body.classList.remove("cv-drag"); };
+    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); };
+}
+
 /* the chat page asks "is a preview tab open?" (ping) and then "load the project" (load) */
 const bc = new BroadcastChannel("zo-preview");
 bc.onmessage = e => {
@@ -696,10 +1008,12 @@ bc.onmessage = e => {
   if (m.type === "ping") bc.postMessage({ type: "pong" });
   else if (m.type === "state" && m.id && (EMBED || !document.hidden)) stateText().then(text => bc.postMessage({ type: "state-ok", id: m.id, text })).catch(() => {});
   else if (m.type === "load") { const p = readProject(); if (p) { run(p); window.focus(); } }
+  else if (m.type === "edited" && m.from !== INST) { const p = readProject(); if (p) { run(p, { soft: true }); cpLoad(p); if (!$("code").classList.contains("hide") && !cv.dirty) cvOpen(cv.path); } }
 };
 
 const first = readProject();
 if (first) run(first); else status("Waiting");
+cpLoad(first);
 </script>
 </body>
 </html>
