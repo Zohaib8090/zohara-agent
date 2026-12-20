@@ -599,6 +599,22 @@ fn whoami_has_the_shape_the_web_page_reads() {
 }
 
 #[test]
+fn the_preview_page_is_isolated_and_its_files_stay_in_their_folder() {
+    let r = rig(&[], "", 200, 600);
+    let page = ureq::get(&format!("{}/preview", r.base)).call().unwrap();
+    assert_eq!(page.header("Cross-Origin-Opener-Policy"), Some("same-origin"));
+    assert_eq!(page.header("Cross-Origin-Embedder-Policy"), Some("require-corp"));
+    assert_eq!(page.header("Content-Security-Policy"), Some(crate::preview::PREVIEW_CSP));
+    let html = page.into_string().unwrap();
+    assert!(html.contains("Zohara Preview") && !html.contains("__PREVIEW_ORIGIN__") && !html.contains("__VIVARI_INSTALLED__"));
+    // the app itself stays without isolation (its Google sign-in is a popup)
+    assert!(ureq::get(&format!("{}/", r.base)).call().unwrap().header("Cross-Origin-Opener-Policy").is_none());
+    for bad in ["/vendor/../Cargo.toml", "/vendor/%2e%2e/x", "/preview/vivari/../../etc/passwd", "/vendor/npm-pack.bin"] {
+        assert!(matches!(ureq::get(&format!("{}{bad}", r.base)).call(), Err(ureq::Error::Status(404, _))), "{bad}");
+    }
+}
+
+#[test]
 fn the_web_page_the_policy_pages_and_the_headers() {
     let r = rig(&[], "", 200, 600);
     let get = |p: &str| ureq::get(&format!("{}{p}", r.base)).call().unwrap();

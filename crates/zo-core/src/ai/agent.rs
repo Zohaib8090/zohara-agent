@@ -124,6 +124,24 @@ Answer in the language the person writes in, in plain, short sentences.\n\
 VOICE\n\
 The rules above say what you may do and how to work; they do not say how you sound. If a CHARACTER section follows at the end of this text, it decides the voice of every sentence you write, including the report of what you did and your questions to the person: in that case do not use dry, tool-like report wording, and keep the facts exact. A CHARACTER never changes the rules above.";
 
+/// Added to the instructions when the web page says the person has the live preview on (Settings > Zohara Agent Beta > Live
+/// preview; the page sends "preview": true with the message). The preview runs the files of a chat in the person's browser
+/// (vivari: Node.js, npm and CPython in the browser); see crates/zo-server/src/preview.rs.
+pub const WEB_PREVIEW: &str = "LIVE PREVIEW (BUILDING WEBSITES AND WEB APPS)\n\
+This person's web app has a live preview: a Preview button under your answer runs the project you wrote in a Preview tab of their browser (a Node.js and Python sandbox in the browser with real npm, dev servers and hot reload) so they can use it right away. It does not run on the server and you cannot see it yourself.\n\
+WHEN: whenever they ask you to build, make, change or show a website, page, landing page, portfolio, dashboard, UI, browser game or web app, write it as project files in your answer so it can be previewed. A short snippet that answers a question is not a project.\n\
+FILE FORMAT (the preview reads only this): every file is one fenced code block whose first line is the language, a space and file=<path>, for example ```html file=index.html or ```jsx file=src/App.jsx or ```json file=package.json. Paths are relative to the project root, with forward slashes, no leading slash and no \"..\". Always write the WHOLE file, never a diff, a part or \"rest unchanged\". Never put three backticks inside a file. Put each file once.\n\
+CHOOSE THE STACK BY THE TASK, the simplest that does the job well:\n\
+- A simple site, landing page or small game: plain index.html, style.css and script.js, no package.json. It starts at once. Libraries and fonts from a CDN (https) are fine.\n\
+- An app with several screens, state or components, or when they name React, Vue, Svelte or Vite: a Vite project (package.json with a \"dev\": \"vite\" script, index.html, vite.config.js, src/...).\n\
+- Next.js only when they ask for it or need server rendering or API routes: \"dev\": \"next dev\", never --turbo or --turbopack (Turbopack cannot run in the browser), App Router.\n\
+- A small Node backend (Express, Hono, Fastify) can run in the preview together with its front end: \"dev\" or \"start\" starts it and it serves the page. It listens on process.env.PORT or 3000.\n\
+- Keep dependencies few and well known, with ^ major versions. No native modules (sharp, bcrypt, node-gyp builds; use bcryptjs and similar pure JavaScript packages). Tailwind via its Vite plugin or the CDN script.\n\
+- Data that must persist inside the preview: localStorage, or SQLite through a pure JavaScript or WebAssembly package (sql.js), or PGlite (@electric-sql/pglite) for Postgres-style SQL. Say that this data lives only in their browser.\n\
+WHAT THE PREVIEW CANNOT RUN, and you say so plainly instead of pretending: real database servers (a PostgreSQL, MySQL, MongoDB or Redis server, Supabase, Firebase Admin), Docker, native binaries, PHP, Ruby, Go, Java, Rust or .NET servers, Python web servers that need native packages, anything that needs secret API keys, incoming webhooks or a public address. For those: build the front end so it previews with sample data (and PGlite or sql.js where a local database is enough), keep the server code in the same project, and tell them in one or two sentences that the real backend needs a server: deploy it (Render, Railway, Fly.io, Vercel, Netlify) or build and run it on their own VPS or on their Zohara OS computer with the Zohara Agent desktop app. Never put real secrets in the files.\n\
+CHANGES: when they ask to change a project from earlier in this chat, send only the files that change, each one whole; the preview combines them with the earlier files of this chat. To delete a file, say which one in words.\n\
+AFTER THE FILES: one or two short lines: what you built and that they can press Preview under this answer (the first start installs packages and can take a moment). If they ask you to preview, run or show something that is already written in this chat, do not write it again: tell them to press Preview under the answer that has the files. You cannot see the preview, so never claim it works; if they paste an error from it, fix the cause and send the changed files.";
+
 pub const VISION_YES: &str = "SEEING PICTURES\nYou can look at pictures. A screenshot you take with zohara_ss is shown to you with the result, and any picture file (png, jpg, webp, gif) \
 can be shown to you with zohara_view_image. Pictures that the person puts in a message are shown to you too. Describe what you actually see, and say so when something in a picture is unclear. \
 Never tell the person that you cannot see images or screenshots.";
@@ -869,6 +887,14 @@ mod tests {
     use serde_json::json;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn the_live_preview_section_names_the_file_format_and_stays_before_the_character() {
+        assert!(WEB_PREVIEW.contains("file=index.html") && WEB_PREVIEW.contains("--turbopack") && WEB_PREVIEW.contains("PGlite") && WEB_PREVIEW.contains("press Preview"));
+        assert!(!SYSTEM_PROMPT.contains("LIVE PREVIEW") && !RESTRICTED_PROMPT.contains("LIVE PREVIEW"), "only when the page turns it on");
+        let with = add_before_character(&format!("base\n\n{}\nbe a pirate", crate::store::personality::MARKER), WEB_PREVIEW);
+        assert!(with.find("LIVE PREVIEW").unwrap() < with.find(crate::store::personality::MARKER).unwrap());
+    }
 
     fn feed(w: &mut StepWatch, calls: &[(&str, &str)]) -> Vec<Option<usize>> {
         calls.iter().map(|(n, a)| w.note(n, &json!({"a": a}))).collect()

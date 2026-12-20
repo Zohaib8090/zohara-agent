@@ -1277,6 +1277,8 @@ fn send(req: &Value, mut reader: BufReader<UnixStream>, out: Arc<Mutex<UnixStrea
         let base = format!("{}\n\nThe person is talking to you from their phone (Zohara Link). Keep answers short and easy to read on a small screen.", agent::system_prompt());
         crate::store::memory::system_in(&base, &text, &project)
     };
+    // the web page turned on the live preview (a beta feature): the model is told how to write a project the preview can run
+    let system = if req.get("preview").and_then(Value::as_bool) == Some(true) { agent::add_before_character(&system, agent::WEB_PREVIEW) } else { system };
     let mut session = chat.session.clone();
     let mut history = chat.history.clone();
     let mut entries = std::mem::take(&mut chat.entries);

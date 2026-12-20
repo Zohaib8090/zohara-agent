@@ -40,6 +40,7 @@ mod hardening;
 mod link;
 mod loginapi;
 mod pages;
+mod preview;
 mod push;
 mod pwa;
 mod sync;
@@ -620,6 +621,11 @@ fn update_latest() -> Value {
 fn route(app: Arc<App>, mut req: Request) {
     let path = req.url().split('?').next().unwrap_or("").to_string();
     let method = req.method().clone();
+    // The preview origin (ZO_PREVIEW_ORIGIN) shows the projects the agent writes: it answers vivari's service worker and its two
+    // pages and nothing else, so code generated there never meets the app, its API or anybody's sign-in (see preview.rs).
+    if preview::is_preview_host(&req) {
+        return preview::serve_origin(req, &path);
+    }
     // The two calls a device makes before it is signed in are for programs (the app, `zo`), never for another web page: no
     // cross-site permission at all, and a request that carries an Origin (only browsers send one) is refused. Otherwise any page could
     // start a sign-in from its visitor's own address and show the visitor the code.
@@ -636,6 +642,8 @@ fn route(app: Arc<App>, mut req: Request) {
         (Method::Get | Method::Head, "/") | (Method::Get | Method::Head, "/index.html") | (Method::Get | Method::Head, "/device") => return html(&app, req, pwa::index_for(&app), pages::APP_CSP),
         // the installable app: manifest, icons and the service worker (see pwa.rs)
         (Method::Get | Method::Head, p) if pwa::serves(p) => return pwa::serve(&app, req, p),
+        // the live preview of a project the agent wrote: its own cross-origin isolated page, vivari's SDK and runtime files (see preview.rs)
+        (Method::Get | Method::Head, p) if preview::serves(p) => return preview::serve(&app, req, p),
         // Google Search Console ownership verification file (must stay here permanently)
         (Method::Get | Method::Head, "/google0dfec91cc0809278.html") => {
             let r = Response::from_string("google-site-verification: google0dfec91cc0809278.html")

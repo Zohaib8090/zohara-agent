@@ -147,6 +147,10 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .code-block{background:var(--code);border:1px solid var(--line);border-radius:10px;margin:2px 0 .75em;overflow:hidden}
 .code-head{display:flex;align-items:center;padding:4px 6px 0 12px;min-height:30px}
 .code-lang{flex:1;font-size:12px;color:var(--dim)}
+.pv-bar{display:flex;align-items:center;gap:10px;margin:2px 0 4px}
+.pv-btn{background:var(--accent);color:var(--onaccent);border-radius:999px;padding:6px 14px 6px 10px;min-height:32px;font-weight:500}
+.pv-btn:hover{filter:brightness(1.08)}.pv-btn svg{fill:currentColor;stroke:none}
+.pv-n{font-size:12px;color:var(--dim)}
 .code-body{margin:0;font-family:ui-monospace,"DejaVu Sans Mono",monospace;font-size:13px;padding:4px 12px 12px;color:var(--codefg);overflow:auto;white-space:pre}
 .msg-actions{display:flex;margin-top:2px;opacity:0;transition:opacity .12s}.msg-ai-wrap:hover .msg-actions,.msg-user-wrap:hover .msg-actions{opacity:1}
 .msg-actions button{min-width:28px;min-height:28px;color:var(--dim);border-radius:7px}.msg-actions button:hover{background:var(--hov);color:var(--text)}
@@ -599,7 +603,7 @@ const P = {
   out: '<path d="M14 5h4a1 1 0 011 1v12a1 1 0 01-1 1h-4M10 8l-4 4 4 4M6 12h10"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>', check: '<path d="M5 12l5 5 9-10"/>', pin: '<path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/>',
 };
 P.memory = '<path d="M9 4a3 3 0 00-3 3v.5A3 3 0 004 10.5 3 3 0 005.5 13 3 3 0 007 17a3 3 0 005 2V5a2 2 0 00-3-1zM15 4a3 3 0 013 3v.5a3 3 0 012 3 3 3 0 01-1.5 2.5A3 3 0 0117 17a3 3 0 01-5 2"/>';
-P.arrow = '<path d="M5 12h14M13 6l6 6-6 6"/>'; P.close = '<path d="M6 6l12 12M18 6L6 18"/>';
+P.arrow = '<path d="M5 12h14M13 6l6 6-6 6"/>'; P.play = '<path d="M8 5.5v13l10.5-6.5z"/>'; P.close = '<path d="M6 6l12 12M18 6L6 18"/>';
 P.paste = '<rect x="6" y="5" width="12" height="15" rx="2"/><path d="M9 5V4h6v1M9 11h6M9 15h6"/>';
 P.star = '<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.3 7.2 18.9l1-5.4-4-3.8 5.4-.7z"/>';
 const icon = n => `<svg viewBox="0 0 24 24">${P[n] || ""}</svg>`;
@@ -668,8 +672,8 @@ function inline(s) {
 function md(src) {
   const out = []; const parts = String(src).split(/```/);
   parts.forEach((p, i) => {
-    if (i % 2) { const nl = p.indexOf("\n"), lang = (nl >= 0 ? p.slice(0, nl) : "").trim(), code = nl >= 0 ? p.slice(nl + 1) : p;
-      out.push(`<div class="code-block"><div class="code-head"><span class="code-lang">${esc(lang || "code")}</span><button class="icon-btn" style="min-width:28px;min-height:28px" data-copy title="Copy">${icon("copy")}</button></div><pre class="code-body">${esc(code.replace(/\n$/, ""))}</pre></div>`); return; }
+    if (i % 2) { const nl = p.indexOf("\n"), lang = (nl >= 0 ? p.slice(0, nl) : "").trim(), code = nl >= 0 ? p.slice(nl + 1) : p, file = fileOf(lang);
+      out.push(`<div class="code-block"><div class="code-head"><span class="code-lang">${esc(file || lang || "code")}</span><button class="icon-btn" style="min-width:28px;min-height:28px" data-copy title="Copy">${icon("copy")}</button></div><pre class="code-body">${esc(code.replace(/\n$/, ""))}</pre></div>`); return; }
     let list = null;
     const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
     p.split("\n").forEach(line => {
@@ -684,6 +688,83 @@ function md(src) {
     close();
   });
   return out.join("");
+}
+
+/* ---------- Zohara Agent Beta: features that are on main but off until the person turns them on (Settings > Zohara Agent Beta).
+   Kept in this browser (localStorage "zo-beta"). To put a new feature behind it: add a line to BETA_FEATURES and check beta("id")
+   where the feature shows. A feature is on when Beta is on and the person has not switched that one feature off. */
+const BETA_KEY = "zo-beta";
+const BETA_FEATURES = [
+  { id: "preview", name: "Live preview", sub: "When Zohara Agent builds a website or web app, a Preview button runs it in a tab of your browser (HTML, Vite, Next.js, small Node servers). Use Chrome or Edge on a computer." },
+];
+function betaState() { try { const v = JSON.parse(localStorage.getItem(BETA_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
+function betaSave(st) { try { localStorage.setItem(BETA_KEY, JSON.stringify(st)); } catch {} }
+function beta(id) { const st = betaState(); return !!st.on && BETA_FEATURES.some(f => f.id === id) && !(st.off || []).includes(id); }
+function betaRepaint() { document.querySelectorAll(".msg-ai-wrap").forEach(w => previewBar(w, w._text || "")); }
+
+/* ---------- live preview (see /preview and crates/zo-server/src/preview.rs) ----------
+   The agent writes a project as code blocks whose first line names the file: ```html file=index.html (also accepted: "html index.html",
+   "js:src/main.js"). Preview gathers the files of this chat's answers up to the pressed one (later files replace earlier ones), puts
+   them in localStorage and opens the Preview tab, which runs them in the browser with WebContainers. Nothing runs on this origin. */
+function fileOf(info) {
+  const s = String(info || "").trim(); if (!s) return "";
+  const m = s.match(/(?:^|\s)(?:file|path|filename|title)\s*=\s*["']?([^"'\s]+)/i);
+  const t = s.split(/\s+/);
+  let p = m ? m[1] : t.length > 1 ? t[1] : t[0].includes(":") ? t[0].slice(t[0].indexOf(":") + 1) : /\.[a-z0-9]{1,10}$/i.test(t[0]) ? t[0] : "";
+  p = p.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!p || p.length > 240 || /^[a-z]+:\/\//i.test(p) || p.startsWith("/") || p.split("/").some(x => !x || x === "." || x === "..")) return "";
+  if (!/^[\w@.+\-\/\[\]()]+$/.test(p) || !(/\.[A-Za-z0-9]+$/.test(p) || /(^|\/)(Dockerfile|Makefile|Procfile|LICENSE|\.\w+)$/.test(p))) return "";
+  return p;
+}
+function projectFiles(text) {
+  const parts = String(text || "").split(/```/), files = [];
+  parts.forEach((p, i) => {
+    if (!(i % 2) || i === parts.length - 1) return; /* only closed code blocks */
+    const nl = p.indexOf("\n"); if (nl < 0) return;
+    const path = fileOf(p.slice(0, nl)); if (path) files.push({ path, code: p.slice(nl + 1).replace(/\n$/, "") });
+  });
+  return files;
+}
+const previewable = files => files.some(f => /\.html?$/i.test(f.path) || f.path === "package.json");
+const PREVIEW_KEY = "zo-preview-project";
+let previewBC = null;
+try {
+  previewBC = new BroadcastChannel("zo-preview");
+  previewBC.addEventListener("message", e => { const m = e.data || {}; if (m.type === "fix" && typeof m.text === "string") { previewBC.postMessage({ type: "fix-ok" }); previewFix(m.text); } });
+} catch {}
+function previewBar(d, text) {
+  const files = beta("preview") ? projectFiles(text) : [];
+  let bar = d.querySelector(".pv-bar");
+  if (!previewable(files)) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div"); bar.className = "pv-bar";
+    bar.innerHTML = `<button class="pv-btn" data-preview title="Run this project in a Preview tab">${icon("play")}<span>Preview</span></button><span class="pv-n"></span>`;
+    d.querySelector(".msg-actions").before(bar);
+    bar.querySelector("[data-preview]").onclick = () => openPreview(d);
+  }
+  bar.querySelector(".pv-n").textContent = files.length + (files.length === 1 ? " file" : " files");
+}
+async function openPreview(d) {
+  const files = {};
+  for (const w of thread().querySelectorAll(".msg-ai-wrap")) { for (const f of projectFiles(w._text || "")) files[f.path] = f.code; if (w === d) break; }
+  const project = { id: chatId || "draft", title: ($("title")?.textContent || "").trim(), files, at: Date.now() };
+  try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(project)); } catch { toast("This project is too big to preview in the browser."); return; }
+  const open = await new Promise(res => {
+    if (!previewBC) return res(false);
+    const on = e => { if (e.data && e.data.type === "pong") { clearTimeout(t); previewBC.removeEventListener("message", on); res(true); } };
+    const t = setTimeout(() => { previewBC.removeEventListener("message", on); res(false); }, 300);
+    previewBC.addEventListener("message", on); previewBC.postMessage({ type: "ping" });
+  });
+  if (open) { previewBC.postMessage({ type: "load" }); toast("Updated the open Preview tab"); return; }
+  if (!window.open("/preview", "zo-preview")) toast("Allow pop-ups for this site to open the Preview tab.");
+}
+/* the Preview tab's "Ask Zohara to fix": the errors go into the message box; the person presses Send */
+function previewFix(t) {
+  const ta = $("text");
+  if (!ta) { navigator.clipboard?.writeText(t); toast("Copied the errors"); return; }
+  ta.value = (ta.value.trim() ? ta.value + "\n\n" : "") + t;
+  ta.dispatchEvent(new Event("input", { bubbles: true })); ta.focus();
+  toast("The preview's errors are in the message box. Press Send to ask for a fix.", 4000);
 }
 
 /* ---------- state ---------- */
@@ -1163,7 +1244,7 @@ function addUser(text, att) {
   thread().appendChild(d); scrollEnd(); return d;
 }
 function aiBox() { const d = document.createElement("div"); d.className = "msg-ai-wrap"; d.innerHTML = '<div class="msg-ai"></div><div class="msg-actions"><button title="Copy" data-copytext>' + icon("copy") + '</button><button title="Try again" aria-label="Try again" data-retry>' + icon("refresh") + '</button>' + (voiceCanSpeak() ? '<button title="Read aloud" aria-label="Read aloud" data-speak>' + icon("speaker") + '</button>' : '') + '</div>'; const sp = d.querySelector("[data-speak]"); if (sp) sp.onclick = () => voiceSpeaking(d) ? voiceSpeakStop() : voiceSpeak(d._text || "", d); const rb = d.querySelector("[data-retry]"); if (rb) rb.onclick = () => retryMessage(d); thread().appendChild(d); return d; }
-function setAi(d, text) { d._text = text; d.querySelector(".msg-ai").innerHTML = md(text); d.querySelector("[data-copytext]").onclick = () => { navigator.clipboard?.writeText(text); toast("Copied"); }; scrollEnd(); }
+function setAi(d, text) { d._text = text; d.querySelector(".msg-ai").innerHTML = md(text); d.querySelector("[data-copytext]").onclick = () => { navigator.clipboard?.writeText(text); toast("Copied"); }; previewBar(d, text); scrollEnd(); }
 function addError(t) { const d = document.createElement("div"); d.className = "msg-error"; d.innerHTML = `<div>${esc(t)}</div><div><button class="btn retry-btn" data-retry>${icon("refresh")} Try again</button></div>`; const rb = d.querySelector("[data-retry]"); if (rb) rb.onclick = () => retryMessage(d); thread().appendChild(d); scrollEnd(); }
 
 /* a group of tool runs: one collapsed line, teal while working */
@@ -1214,7 +1295,7 @@ async function send(opts) {
   const bubble = re ? re.reuse : addUser(text, taken.meta); setBusy(true);
   let ai = null, acc = "", group = null, began = false, gotDone = false, answeredLabel = "";
   try {
-    const r = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ZO-Local": "1", Authorization: "Bearer " + await token() }, body: JSON.stringify({ text, chat: chatId, can_ask: true, ...(dsk ? { target: "desktop", device: runOn } : {}), ...(taken.attachments.length ? { attachments: taken.attachments } : {}), ...(re ? { edit: re.edit } : {}), ...noteSendExtra() }) });
+    const r = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ZO-Local": "1", Authorization: "Bearer " + await token() }, body: JSON.stringify({ text, chat: chatId, can_ask: true, ...(dsk ? { target: "desktop", device: runOn } : {}), ...(taken.attachments.length ? { attachments: taken.attachments } : {}), ...(re ? { edit: re.edit } : {}), ...(beta("preview") ? { preview: true } : {}), ...noteSendExtra() }) });
     if (r.status === 429) { const m = limitMsg(r); toast(m); throw new Error(m); }
     if (!r.ok || !r.body) { let j = {}; try { j = await r.json(); } catch {} throw new Error(j.error || "Error " + r.status); }
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
@@ -2959,7 +3040,7 @@ async function showActivity() {
 }
 
 /* ---------- settings: a list of pages, each with a Back button ---------- */
-const PAGES = [["model", "Model and profiles", "Which AI answers, its key, and saved presets."], ["personality", "Personality", "How Zohara Agent talks to you."], ["memory", "Memory", "What Zohara Agent remembers about you between chats."], ["general", "Appearance and permissions", "Light or dark, and what Zohara Agent may do on its own."], ["apps", "Connected apps", "Tools Zohara Agent can use (MCP servers)."], ["machines", "Machines", "Computers Zohara Agent can reach over SSH."], ["import", "Import", "Bring in MCP servers and instructions from Claude Code, Cursor and other tools."], ["sync", "Desktop sync", "Share chats and memory with the desktop app."], ["computers", "My computers", "Computers you can run Zohara Agent on from this page."], ["notifications", "Install and notifications", "Install Zohara Agent as an app, and get told when an answer is ready."], ["account", "Account", "Your data, signed-in devices, export and delete."], ["data", "Data", "Saved chats."], ["about", "About", "Versions and updates."]];
+const PAGES = [["model", "Model and profiles", "Which AI answers, its key, and saved presets."], ["personality", "Personality", "How Zohara Agent talks to you."], ["memory", "Memory", "What Zohara Agent remembers about you between chats."], ["general", "Appearance and permissions", "Light or dark, and what Zohara Agent may do on its own."], ["apps", "Connected apps", "Tools Zohara Agent can use (MCP servers)."], ["machines", "Machines", "Computers Zohara Agent can reach over SSH."], ["import", "Import", "Bring in MCP servers and instructions from Claude Code, Cursor and other tools."], ["sync", "Desktop sync", "Share chats and memory with the desktop app."], ["computers", "My computers", "Computers you can run Zohara Agent on from this page."], ["notifications", "Install and notifications", "Install Zohara Agent as an app, and get told when an answer is ready."], ["beta", "Zohara Agent Beta", "Try new features before everyone else."], ["account", "Account", "Your data, signed-in devices, export and delete."], ["data", "Data", "Saved chats."], ["about", "About", "Versions and updates."]];
 const pages = () => PAGES.filter(p => !(restricted() && ADMIN_PAGES.includes(p[0])));
 function row(title, sub, control) { const r = document.createElement("div"); r.className = "settings-row"; r.innerHTML = `<div class="col"><div class="pc-name2"></div>${sub ? '<div class="pc-meta2"></div>' : ""}</div>`; r.querySelector(".pc-name2").textContent = title; if (sub) r.querySelector(".pc-meta2").textContent = sub; if (control) r.appendChild(control); return r; }
 function cardOf(...rows) { const c = document.createElement("div"); c.className = "settings-card"; rows.forEach(r => c.appendChild(r)); return c; }
@@ -2977,7 +3058,7 @@ async function settingsPage(id) {
   view().style.overflow = ""; view().innerHTML = `<div class="pagebox narrow"><div class="page-head" id="ph" style="gap:10px"></div><div id="pbody"></div></div>`;
   $("ph").appendChild(bk); $("ph").insertAdjacentHTML("beforeend", '<div class="page-title"></div>'); $("ph").querySelector(".page-title").textContent = name;
   const b = $("pbody"); b.innerHTML = skel(4);
-  try { await ({ model: pageModel, personality: pagePersonality, memory: pageMemory, general: pageGeneral, apps: pageApps, machines: pageMachines, import: pageImport, sync: pageSync, computers: pageComputers, notifications: pageNotifications, account: pageAccount, data: pageData, about: pageAbout })[id](b); } catch (e) { b.innerHTML = `<div class="msg-error">${esc(e.message)}</div>`; }
+  try { await ({ model: pageModel, personality: pagePersonality, memory: pageMemory, general: pageGeneral, apps: pageApps, machines: pageMachines, import: pageImport, sync: pageSync, computers: pageComputers, notifications: pageNotifications, beta: pageBeta, account: pageAccount, data: pageData, about: pageAbout })[id](b); } catch (e) { b.innerHTML = `<div class="msg-error">${esc(e.message)}</div>`; }
 }
 async function pageModel(b) {
   const [s, prof, prov, hid] = await Promise.all([op("status"), getProfiles(true), getProviders(true), getSettings(true)]); b.innerHTML = "";
@@ -3150,6 +3231,19 @@ function memoryChat(b) {
     const you = document.createElement("div"); you.className = "msg-user"; you.style.alignSelf = "flex-end"; you.textContent = t; const re = document.createElement("div"); re.className = "pc-meta"; re.textContent = "Working on it…"; ml.append(you, re); send.disabled = true;
     try { re.textContent = (await op("memory_edit", { text: t })).message; } catch (e) { re.textContent = e.message; } send.disabled = false; };
   send.onclick = go; w.querySelector("#mi").onkeydown = e => { if (e.key === "Enter") go(); }; w.querySelector("#mi").focus();
+}
+function pageBeta(b) {
+  b.innerHTML = "";
+  const st = betaState();
+  const sw = (checked, onchange, disabled) => { const x = document.createElement("input"); x.type = "checkbox"; x.className = "switch"; x.checked = checked; x.disabled = !!disabled; x.onchange = () => onchange(x.checked); return x; };
+  b.appendChild(head("Beta"));
+  b.appendChild(cardOf(row("Join Zohara Agent Beta", "New features arrive here first, before they are finished. They can change or have rough edges. This choice is kept in this browser only.", sw(!!st.on, on => { const s = betaState(); s.on = on; betaSave(s); betaRepaint(); pageBeta(b); toast(on ? "Beta is on" : "Beta is off"); }))));
+  b.appendChild(head("Beta features"));
+  b.appendChild(cardOf(...BETA_FEATURES.map(f => row(f.name, f.sub, sw(!!st.on && !(st.off || []).includes(f.id), on => {
+    const s = betaState(); const off = new Set(s.off || []); on ? off.delete(f.id) : off.add(f.id); s.off = [...off]; betaSave(s); betaRepaint();
+  }, !st.on)))));
+  const h = document.createElement("div"); h.className = "field-hint"; h.textContent = st.on ? "Switch off a feature you do not want; the others stay on." : "Turn on Beta to use these features.";
+  b.appendChild(h);
 }
 async function pageGeneral(b) {
   const m = await op("mode"); b.innerHTML = "";

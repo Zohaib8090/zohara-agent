@@ -37,6 +37,8 @@ services:
         value: '2'
       - key: ZO_TENANT_ROOT             # per-user working folders (a cache: Firestore is the source of truth)
         value: /home/zo/tenants
+      - key: ZO_PREVIEW_ORIGIN          # the live preview's own address (https, no path), a SECOND name for this same service, for example
+        sync: false                     # https://zohara-preview.duckdns.org. Never the app's address or the old onrender.com one. See docs/PREVIEW.md.
       - key: CLAUDE_CODE_OAUTH_TOKEN    # optional, admin only: from `claude setup-token`, for Claude Code mode for the owner
         sync: false
     # Optional, not set here: ZO_BLOCKED_EMAILS (comma list of addresses refused at sign-in).
