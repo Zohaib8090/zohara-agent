@@ -151,6 +151,220 @@ http.createServer((req, res) => {
 }).listen(port, () => console.log("Serving the site on port " + port));
 `;
 
+/*LITE-START*/
+/* ---------- the quick preview of an npm project (React, Vite, Next.js) without the sandbox ----------
+   esbuild (WebAssembly, in this page) compiles the project's own files; packages come from esm.sh through an import map; the result
+   runs in the same sealed frame as a plain HTML site (no access to Zohara Agent). Next.js runs as plain React: its pages with a
+   small router, next/link, next/image, next/navigation and next/font stand-ins, and no server parts (API routes, server data). */
+const LITE_EXT = [".tsx", ".ts", ".jsx", ".js", ".mjs", ".json", ".css"];
+function liteDeps(pkg) { return Object.assign({}, (pkg && pkg.dependencies) || {}, (pkg && pkg.devDependencies) || {}); }
+function litePkgName(spec) { const p = spec.split("/"); return spec.startsWith("@") ? p.slice(0, 2).join("/") : p[0]; }
+function liteVer(range) { const m = String(range || "").match(/\d+(\.\d+){0,2}/); return m ? m[0] : ""; }
+function liteKind(files, pkg) {
+  const d = liteDeps(pkg), has = p => Object.prototype.hasOwnProperty.call(files, p);
+  if (d.next || Object.keys(files).some(k => /^(src\/)?app\/page\.(t|j)sx?$/.test(k) || /^(src\/)?pages\/index\.(t|j)sx?$/.test(k))) return "next";
+  if (has("index.html")) return "vite";
+  return "";
+}
+const LITE_SHIMS = {
+  "next/link": `import React from "react"; import { __zoGo } from "next/navigation";
+export default function Link({ href, children, onClick, prefetch, replace, scroll, legacyBehavior, passHref, ...rest }) {
+  const to = typeof href === "string" ? href : (href && href.pathname) || "/";
+  return React.createElement("a", { href: to, ...rest, onClick: e => { onClick && onClick(e); if (e.defaultPrevented || /^https?:/.test(to) || rest.target) return; e.preventDefault(); __zoGo(to); } }, children);
+}`,
+  "next/navigation": `import { useSyncExternalStore } from "react";
+let path = "/", subs = new Set(); const emit = () => subs.forEach(f => f());
+export function __zoGo(p) { path = String(p).split("#")[0].split("?")[0] || "/"; emit(); try { window.scrollTo(0, 0); } catch {} }
+export function __zoPath() { return path; }
+export function __zoSub(f) { subs.add(f); return () => subs.delete(f); }
+export function usePathname() { return useSyncExternalStore(__zoSub, __zoPath); }
+export function useRouter() { return { push: __zoGo, replace: __zoGo, back() {}, forward() {}, refresh() {}, prefetch() {} }; }
+export function useSearchParams() { return new URLSearchParams(""); }
+export function useParams() { return {}; }
+export function redirect(p) { __zoGo(p); } export function notFound() {}`,
+  "next/router": `import { __zoGo, usePathname } from "next/navigation"; export function useRouter() { const p = usePathname(); return { pathname: p, asPath: p, query: {}, push: __zoGo, replace: __zoGo, back() {}, prefetch: async () => {} }; } export default { push: __zoGo };`,
+  "next/image": `import React from "react"; export default function Image({ src, alt, width, height, fill, priority, quality, placeholder, blurDataURL, loader, unoptimized, style, ...rest }) {
+  const s = typeof src === "object" && src ? src.src : src;
+  return React.createElement("img", { src: s, alt: alt || "", width: fill ? undefined : width, height: fill ? undefined : height, loading: priority ? "eager" : "lazy", style: fill ? { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", ...style } : style, ...rest });
+}`,
+  "next/head": `export default function Head() { return null; }`,
+  "next/script": `export default function Script() { return null; }`,
+  "next/dynamic": `import React from "react"; export default function dynamic(load) { const L = React.lazy(async () => { const m = await load(); return { default: m.default || m }; }); return p => React.createElement(React.Suspense, { fallback: null }, React.createElement(L, p)); }`,
+  "next/font/google": `const f = () => ({ className: "", variable: "", style: {} }); export default new Proxy({}, { get: () => f }); export const Inter = f, Roboto = f, Poppins = f, Geist = f, Geist_Mono = f, Montserrat = f, Open_Sans = f, Lato = f, Nunito = f, DM_Sans = f, Space_Grotesk = f, Outfit = f, Manrope = f, Plus_Jakarta_Sans = f, Raleway = f, Work_Sans = f, Source_Sans_3 = f, Noto_Sans = f, JetBrains_Mono = f, Fira_Code = f;`,
+  "next/font/local": `export default function local() { return { className: "", variable: "", style: {} }; }`,
+  "next/server": `export const NextResponse = { json: (b) => b, redirect: () => null, next: () => null }; export class NextRequest {}`,
+  "next/headers": `export function cookies() { return { get() {}, set() {}, getAll: () => [] }; } export function headers() { return new Map(); }`,
+  "next": `export {};`,
+  "server-only": `export {};`, "client-only": `export {};`,
+  /* <html>, <body> and <head> of a Next.js layout inside a page: kept as plain boxes */
+  "zo-jsx/jsx-runtime": `import * as R from "react/jsx-runtime"; export const Fragment = R.Fragment;
+const map = t => t === "html" ? R.Fragment : t === "body" ? "div" : t === "head" ? R.Fragment : t;
+const fix = (t, p) => t === "html" ? { children: p && p.children } : t === "head" ? {} : p;
+export function jsx(t, p, k) { return R.jsx(map(t), fix(t, p), k); } export function jsxs(t, p, k) { return R.jsxs(map(t), fix(t, p), k); }`,
+  "zo-jsx/jsx-dev-runtime": `export * from "zo-jsx/jsx-runtime"; import { jsx } from "zo-jsx/jsx-runtime"; export const jsxDEV = jsx;`,
+};
+function litePages(files) {
+  const routes = [];
+  for (const k of Object.keys(files)) {
+    let m = k.match(/^(?:src\/)?app\/(.*?)page\.(tsx|ts|jsx|js)$/);
+    if (m) { const segs = m[1].split("/").filter(Boolean).filter(s => !/^\(.*\)$/.test(s)); if (segs.some(s => s.startsWith("[") || s.startsWith("@") || s.startsWith("_"))) continue; routes.push({ path: "/" + segs.join("/"), file: k, layouts: [] }); continue; }
+    m = k.match(/^(?:src\/)?pages\/(.*?)\.(tsx|jsx|js)$/);
+    if (m && !/^(_|api\/)/.test(m[1]) && !m[1].includes("[")) routes.push({ path: "/" + m[1].replace(/(^|\/)index$/, ""), file: k, layouts: [] });
+  }
+  for (const r of routes) {
+    const dir = r.file.replace(/page\.\w+$/, "");
+    if (!/app\//.test(r.file)) continue;
+    const parts = dir.split("/").filter(Boolean); // e.g. app, (group), explore
+    for (let i = 1; i <= parts.length; i++) { const d = parts.slice(0, i).join("/") + "/"; const l = ["tsx", "jsx", "ts", "js"].map(e => d + "layout." + e).find(f => files[f] != null); if (l) r.layouts.push(l); }
+  }
+  routes.sort((a, b) => a.path.length - b.path.length);
+  return routes;
+}
+function liteNextEntry(files, routes) {
+  const imp = [], used = new Map(); let n = 0;
+  const id = f => { if (!used.has(f)) { used.set(f, "M" + n++); imp.push(`import ${used.get(f)} from "./${f}";`); } return used.get(f); };
+  const css = Object.keys(files).filter(k => /^(src\/)?(app|styles)\/[^/]*\.css$/.test(k));
+  const rows = routes.map(r => { const page = id(r.file); const ls = r.layouts.map(id); return `[${JSON.stringify(r.path)}, ${page}, [${ls.join(", ")}]]`; });
+  return `${css.map(c => `import "./${c}";`).join("\n")}
+import React from "react"; import { createRoot } from "react-dom/client"; import { usePathname } from "next/navigation";
+${imp.join("\n")}
+const ROUTES = [${rows.join(",\n")}];
+function App() {
+  const p = usePathname();
+  const r = ROUTES.find(x => x[0] === p) || ROUTES.find(x => x[0] === "/") || ROUTES[0];
+  if (!r) return React.createElement("p", null, "This project has no page to show.");
+  let el = React.createElement(r[1], { params: {}, searchParams: {} });
+  for (const L of [...r[2]].reverse()) el = React.createElement(L, { params: {} }, el);
+  return el;
+}
+createRoot(document.getElementById("root")).render(React.createElement(App));`;
+}
+function liteResolve(files, from, spec, alias) {
+  let base;
+  if (spec.startsWith("@/") || spec.startsWith("~/")) base = (alias || "") + spec.slice(2);
+  else if (spec.startsWith("/")) base = spec.slice(1);
+  else { const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : ""; const parts = (dir ? dir.split("/") : []); for (const s of spec.split("/")) { if (s === "..") parts.pop(); else if (s !== ".") parts.push(s); } base = parts.join("/"); }
+  base = base.split("?")[0];
+  const tries = [base, ...LITE_EXT.map(e => base + e), ...LITE_EXT.map(e => base + "/index" + e)];
+  return tries.find(t => Object.prototype.hasOwnProperty.call(files, t)) || null;
+}
+async function liteBuild(esb, files, pkg) {
+  const kind = liteKind(files, pkg);
+  if (!kind) throw new Error("no entry");
+  const deps = liteDeps(pkg), bare = new Set(), notes = [];
+  let alias = Object.prototype.hasOwnProperty.call(files, "src/app/page.tsx") || Object.keys(files).some(k => k.startsWith("src/")) && !Object.keys(files).some(k => /^(app|components|lib)\//.test(k)) ? "src/" : "";
+  try { const ts = JSON.parse((files["tsconfig.json"] || files["jsconfig.json"] || "{}").replace(/\/\/.*$/gm, "").replace(/,\s*([}\]])/g, "$1")); const p = ts.compilerOptions && ts.compilerOptions.paths && ts.compilerOptions.paths["@/*"]; if (p && p[0]) alias = p[0].replace(/^\.\//, "").replace(/\*$/, ""); } catch {}
+  let entry, html, tw = [];
+  if (kind === "next") {
+    const routes = litePages(files);
+    if (!routes.length) throw new Error("This Next.js project has no page that can be shown (app/page.tsx).");
+    files = { ...files, "__zo_entry.jsx": liteNextEntry(files, routes) };
+    entry = "__zo_entry.jsx";
+    html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>`;
+    if (Object.keys(files).some(k => k.startsWith("pages/api/") || /app\/.*route\.(t|j)s$/.test(k))) notes.push("Its API routes do not run in the quick preview.");
+  } else {
+    html = files["index.html"];
+    const m = html.match(/<script\b[^>]*type=["']module["'][^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/i);
+    if (!m) throw new Error("index.html has no <script type=\"module\" src=…> to start the app.");
+    entry = liteResolve(files, "index.html", m[1].startsWith("/") ? m[1] : "./" + m[1], alias);
+    if (!entry) throw new Error("The start file " + m[1] + " is not in the project.");
+    html = html.replace(m[0], "<!--zo-entry-->");
+  }
+  const twVer = liteVer(deps.tailwindcss || deps["@tailwindcss/vite"] || deps["@tailwindcss/postcss"]);
+  const plugin = { name: "zo", setup(b) {
+    b.onResolve({ filter: /.*/ }, a => {
+      if (a.kind === "entry-point") return { path: a.path, namespace: "zo" };
+      if (Object.prototype.hasOwnProperty.call(LITE_SHIMS, a.path)) return { path: a.path, namespace: "shim" };
+      if (/^https?:\/\//.test(a.path)) return { path: a.path, external: true };
+      if (a.path.startsWith(".") || a.path.startsWith("/") || a.path.startsWith("@/") || a.path.startsWith("~/")) {
+        const f = liteResolve(files, a.importer || "", a.path, alias);
+        if (!f) return { errors: [{ text: "Cannot find " + a.path + " (from " + (a.importer || "the start") + ")" }] };
+        return { path: f, namespace: "zo" };
+      }
+      const name = litePkgName(a.path);
+      if (name === "next" && !LITE_SHIMS[a.path]) return { path: "next", namespace: "shim" };
+      if (/\.css$/.test(a.path)) return { path: a.path, namespace: "empty" };
+      bare.add(a.path); return { path: a.path, external: true };
+    });
+    b.onLoad({ filter: /.*/, namespace: "shim" }, a => ({ contents: LITE_SHIMS[a.path], loader: "jsx", resolveDir: "/" }));
+    b.onLoad({ filter: /.*/, namespace: "empty" }, () => ({ contents: "", loader: "css" }));
+    b.onLoad({ filter: /.*/, namespace: "zo" }, a => {
+      let text = files[a.path]; const ext = (a.path.match(/\.\w+$/) || [""])[0];
+      if (ext === ".css") {
+        if (/@tailwind\b|@import\s+["']tailwindcss|@theme\b|@apply\b/.test(text)) { tw.push(text); return { contents: "", loader: "css" }; }
+        return { contents: text, loader: "css" };
+      }
+      if (ext === ".json") return { contents: text, loader: "json" };
+      if (ext === ".svg") return { contents: text, loader: "dataurl" };
+      if (/\.(png|jpe?g|gif|webp|ico|mp3|mp4|woff2?)$/.test(a.path)) return { contents: "", loader: "text" };
+      const loader = ext === ".tsx" ? "tsx" : ext === ".ts" ? "ts" : "jsx";
+      return { contents: text, loader };
+    });
+  } };
+  const out = await esb.build({
+    entryPoints: [entry], bundle: true, write: false, format: "esm", outdir: "/out", plugins: [plugin], jsx: "automatic",
+    jsxImportSource: kind === "next" ? "zo-jsx" : "react", target: "es2020", logLevel: "silent", sourcemap: false,
+    define: { "process.env.NODE_ENV": '"development"', "import.meta.env": '{"MODE":"development","DEV":true,"PROD":false,"SSR":false,"BASE_URL":"/"}' },
+  });
+  const js = out.outputFiles.find(f => f.path.endsWith(".js"))?.text || "";
+  const css = out.outputFiles.filter(f => f.path.endsWith(".css")).map(f => f.text).join("\n");
+  const react = liteVer(deps.react) || "18", rv = react.split(".")[0];
+  const map = {};
+  for (const s of bare) {
+    const name = litePkgName(s), sub = s.slice(name.length), v = name === "react" || name === "react-dom" ? rv : liteVer(deps[name]);
+    const tag = v ? "@" + v : "";
+    map[s] = name === "react" || name === "react-dom" ? `https://esm.sh/${name}@${rv}${sub}?dev` : `https://esm.sh/${name}${tag}${sub}?external=react,react-dom&dev`;
+  }
+  for (const s of ["react", "react-dom", "react/jsx-runtime", "react-dom/client"]) if (bare.has(s) || Object.keys(map).length) map[s] = map[s] || `https://esm.sh/${s.startsWith("react-dom") ? "react-dom" : "react"}@${rv}${s.replace(/^react(-dom)?/, "")}?dev`;
+  const esc = t => t.replace(/<\/(script|style)/gi, "<\\/$1");
+  let head = `<script type="importmap">${JSON.stringify({ imports: map })}<\/script>`;
+  if (tw.length) head += twVer.startsWith("4") || !twVer && tw.some(t => /@import\s+["']tailwindcss/.test(t)) ? `<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"><\/script><style type="text/tailwindcss">${esc(tw.join("\n"))}</style>` : `<script src="https://cdn.tailwindcss.com"><\/script><style type="text/tailwindcss">${esc(tw.join("\n"))}</style>`;
+  if (css) head += `<style>${esc(css)}</style>`;
+  const body = `<script type="module">${esc(js)}<\/script>`;
+  html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, head + "</head>") : head + html;
+  html = html.includes("<!--zo-entry-->") ? html.replace("<!--zo-entry-->", body) : html.replace(/<\/body>/i, body + "</body>");
+  return { html, notes, kind };
+}
+/*LITE-END*/
+
+let esbuildP = null;
+function loadEsbuild() {
+  if (!esbuildP) esbuildP = (async () => {
+    const V = "0.24.2", base = "https://cdn.jsdelivr.net/npm/esbuild-wasm@" + V;
+    const esb = await import(base + "/esm/browser.min.js");
+    await esb.initialize({ wasmURL: base + "/esbuild.wasm", worker: false });
+    return esb;
+  })().catch(e => { esbuildP = null; throw e; });
+  return esbuildP;
+}
+/* errors inside the sealed frame are passed out with postMessage, so "Ask Zohara to fix" sees them */
+const CATCH = `<script>(function(){function s(m){try{parent.postMessage({zoPreviewError:String(m).slice(0,2000)},"*")}catch(e){}}addEventListener("error",function(e){s((e.message||"Error")+(e.filename?" ("+e.filename.split("/").pop()+":"+e.lineno+")":""))});addEventListener("unhandledrejection",function(e){s("Unhandled: "+(e.reason&&(e.reason.stack||e.reason.message)||e.reason))});var ce=console.error;console.error=function(){s([].map.call(arguments,String).join(" "));return ce.apply(console,arguments)}})()<\/script>`;
+addEventListener("message", e => { if (e.source === $("frame").contentWindow && e.data && typeof e.data.zoPreviewError === "string") log(e.data.zoPreviewError, "err"); });
+function showSealed(doc, label) {
+  const f = $("frame");
+  f.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock");
+  f.srcdoc = /<head[^>]*>/i.test(doc) ? doc.replace(/<head[^>]*>/i, m => m + CATCH) : CATCH + doc;
+  hideScreen(); status(label, "ok");
+}
+async function liteRun(files, pkg, id) {
+  screen("Building a quick preview", "React, Vite and Next.js projects are compiled in this tab; the packages come from esm.sh. The first time takes a few seconds.", true);
+  status("Building", "busy");
+  try {
+    const esb = await loadEsbuild();
+    const r = await liteBuild(esb, files, pkg);
+    if (id !== runId) return true;
+    showSealed(r.html, "Quick preview");
+    log("Quick preview: " + (r.kind === "next" ? "Next.js runs as plain React here (no server parts)." : "compiled in this tab.") + " Packages come from esm.sh.", "note");
+    r.notes.forEach(n => log(n, "note"));
+    return true;
+  } catch (e) {
+    if (id !== runId) return true;
+    const msg = (e && e.errors && e.errors.length ? e.errors.map(x => x.text + (x.location ? " (" + x.location.file + ":" + x.location.line + ")" : "")).join("\n") : (e && e.message) || String(e));
+    log("The quick preview could not build this project: " + msg, "err");
+    return false;
+  }
+}
+
 /* ---------- vivari ---------- */
 const ROOT = "/home/project";   // the project folder inside the sandbox
 let wc = null, bootErr = null, running = null, installedFor = "", runId = 0;
@@ -215,8 +429,11 @@ async function run(project) {
   $("frame").removeAttribute("src"); $("frame").removeAttribute("srcdoc"); $("frame").removeAttribute("sandbox");
   if (!await boot()) {
     if (!pkg && html) return staticFallback(files, html);
+    if (pkg && liteKind(files, pkg) && await liteRun(files, pkg, id)) return;
     log(bootErr, "note");
-    screen(EMBED && PREVIEW_ORIGIN ? "This project runs in its own tab" : "This project needs the full sandbox", bootErr);
+    const quick = pkg && liteKind(files, pkg) ? " The quick preview could not build it either; the Terminal below says why, and Ask Zohara to fix sends that to the chat." : "";
+    if (quick) $("logs").classList.remove("hide");
+    screen(EMBED && PREVIEW_ORIGIN ? "This project runs in its own tab" : "This project needs the full sandbox", bootErr + quick);
     $("empty").querySelector(".own")?.remove();
     if (EMBED && PREVIEW_ORIGIN) { const b = document.createElement("button"); b.className = "primary own"; b.textContent = "Open in a new tab"; b.onclick = () => window.open("/preview", "zo-preview"); $("empty").appendChild(b); }
     status("Needs its own tab", ""); return;
@@ -263,10 +480,7 @@ function staticFallback(files, entry) {
   const local = href => { const p = cleanPath(String(href || "").split(/[?#]/)[0]); return p && get(files, p) != null ? get(files, p) : null; };
   doc = doc.replace(/<link\b[^>]*\brel=["']?stylesheet["']?[^>]*>/gi, tag => { const m = tag.match(/\bhref=["']?([^"'\s>]+)/i); const css = m && local(m[1]); return css == null ? tag : "<style>\n" + css.replace(/<\/style/gi, "<\\/style") + "\n</style>"; });
   doc = doc.replace(/<script\b([^>]*)\bsrc=["']?([^"'\s>]+)["']?([^>]*)>\s*<\/script>/gi, (tag, a, src, b) => { const js = local(src); return js == null ? tag : "<script" + a + b + ">\n" + js.replace(/<\/script/gi, "<\\/script") + "\n<\/script>"; });
-  const f = $("frame");
-  f.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock");
-  f.srcdoc = doc;
-  hideScreen(); status("Simple preview", "ok");
+  showSealed(doc, "Simple preview");
   log("Showing " + entry + " directly (simple preview). Links to other pages and JavaScript modules may not work.", "note");
 }
 

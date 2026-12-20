@@ -119,15 +119,20 @@ pub fn serve(app: &App, req: Request, path: &str) {
     if path == "/preview" || path == "/preview/" {
         let installed = safe_file(&dir().join("sdk"), "index.js").is_some();
         let body = page_for(preview_origin()).replace("__VIVARI_INSTALLED__", if installed { "true" } else { "false" });
-        let r = Response::from_string(body)
+        // isolated only where the full sandbox can run (a preview origin, in a tab of its own): inside the chat's side panel, or with
+        // no preview origin, the page shows the quick preview, and isolation would only block the pictures of the sites it shows
+        let embed = req.url().split_once('?').is_some_and(|(_, q)| q.split('&').any(|kv| kv == "embed=1" || kv.starts_with("embed=1") || kv == "embed"));
+        let isolate = preview_origin().is_some() && !embed;
+        let mut r = Response::from_string(body)
             .with_header(header("Content-Type", "text/html; charset=utf-8"))
             .with_header(header("Cache-Control", "no-cache"))
             .with_header(header("Content-Security-Policy", PREVIEW_CSP))
             .with_header(header("X-Frame-Options", "SAMEORIGIN"))
-            .with_header(header("Cross-Origin-Opener-Policy", "same-origin"))
-            .with_header(header("Cross-Origin-Embedder-Policy", "require-corp"))
             .with_header(header("Cross-Origin-Resource-Policy", "same-origin"))
             .with_header(header("Permissions-Policy", "microphone=(), camera=()"));
+        if isolate {
+            r = r.with_header(header("Cross-Origin-Opener-Policy", "same-origin")).with_header(header("Cross-Origin-Embedder-Policy", "require-corp"));
+        }
         return send_response(app, req, r);
     }
     let (base, rel) = match path.strip_prefix("/preview/vivari/") {

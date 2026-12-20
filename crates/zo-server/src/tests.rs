@@ -613,8 +613,9 @@ fn a_connector_sign_in_that_nobody_started_finishes_nothing() {
 fn the_preview_page_is_isolated_and_its_files_stay_in_their_folder() {
     let r = rig(&[], "", 200, 600);
     let page = ureq::get(&format!("{}/preview", r.base)).call().unwrap();
-    assert_eq!(page.header("Cross-Origin-Opener-Policy"), Some("same-origin"));
-    assert_eq!(page.header("Cross-Origin-Embedder-Policy"), Some("require-corp"));
+    // with no preview origin the full sandbox cannot run, so the page is not isolated (the quick preview's pictures must load)
+    assert!(page.header("Cross-Origin-Embedder-Policy").is_none());
+    assert_eq!(page.header("X-Frame-Options"), Some("SAMEORIGIN"));
     assert_eq!(page.header("Content-Security-Policy"), Some(crate::preview::PREVIEW_CSP));
     let html = page.into_string().unwrap();
     assert!(html.contains("Zohara Preview") && !html.contains("__PREVIEW_ORIGIN__") && !html.contains("__VIVARI_INSTALLED__"));
