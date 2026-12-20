@@ -533,6 +533,22 @@ body.pv-drag{cursor:col-resize;user-select:none}
 .auth-opt.on{border-color:var(--accent);background:var(--hov)}.auth-opt .rd{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);margin-top:2px;flex:none}.auth-opt.on .rd{border:5px solid var(--accent)}
 .auth-opt .c{flex:1}.auth-opt .h{font-weight:600;font-size:14px}.auth-opt .d{font-size:12.5px;color:var(--dim);margin-top:2px}
 .auth-more{margin-top:10px}
+
+/* getting started: the first-run tour (and Settings > Getting started) */
+.ob-scrim{position:fixed;inset:0;background:var(--scrim);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;animation:zsIn .18s ease-out}
+.ob-card{width:min(560px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--sheet);border:1px solid var(--line2);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.ob-top{display:flex;align-items:center;gap:8px;padding:16px 18px 0}.ob-dots{display:flex;gap:6px;flex:1}.ob-dots i{width:22px;height:4px;border-radius:4px;background:var(--line2)}.ob-dots i.on{background:var(--accent)}
+.ob-skip{background:none;border:0;color:var(--dim);font:inherit;font-size:13px;cursor:pointer;padding:6px}
+.ob-body{padding:14px 22px 6px}.ob-mark{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,var(--accent),#3b8fd6);display:flex;align-items:center;justify-content:center;color:var(--onaccent);margin-bottom:12px}
+.ob-mark svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2}
+.ob-h{font-family:"Source Serif 4","Noto Serif",serif;font-size:26px;line-height:1.2;margin:0 0 8px}.ob-p{color:var(--text3);font-size:14.5px;line-height:1.55;margin:0 0 12px}
+.ob-list{display:grid;gap:8px;margin:6px 0 10px}.ob-item{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--input)}
+.ob-item .k{width:30px;height:30px;border-radius:9px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--raise);color:var(--accent)}.ob-item .k svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2}
+.ob-item .t{font-weight:600;font-size:14px}.ob-item .d{font-size:12.5px;color:var(--dim);margin-top:1px}
+.ob-state{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:var(--input);border:1px solid var(--line);margin:8px 0}
+.ob-state .c{flex:1}.ob-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px}
+.ob-chip{border:1px solid var(--line2);background:var(--input);color:var(--text);border-radius:999px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer;text-align:left}.ob-chip:hover{border-color:var(--accent)}
+.ob-foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px 18px}
 </style>
 <script>
 /* keep the composer above the on-screen keyboard: follow the visual viewport (Chrome keeps the layout viewport full height when interactive-widget is not honoured) */
@@ -921,6 +937,62 @@ function zsOpen(sel, b) {
 addEventListener("resize", zsClose); addEventListener("scroll", e => { if (!e.target.closest?.(".zs-menu")) zsClose(); }, true);
 new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.tagName === "SELECT") zoSelect(n); else n.querySelectorAll?.("select").forEach(zoSelect); } }).observe(document.documentElement, { childList: true, subtree: true });
 document.querySelectorAll("select").forEach(zoSelect);
+
+
+/* ---------- Getting started ----------
+   A short tour the first time someone opens Zohara Agent in this browser (and again from Settings > Getting started): what it can do,
+   the model that answers, the Preview (one switch turns on Beta and the Preview), connected apps for accounts that have them, and a
+   few things to try, which go into the message box. Nothing in it is required: Skip ends it at any step. */
+Object.assign(P, { obSpark: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>', obCode: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14"/>', obPlug: '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/>', obBrain: '<path d="M9 4a3 3 0 00-3 3v1a3 3 0 00-2 5 3 3 0 003 5h2V4zM15 4a3 3 0 013 3v1a3 3 0 012 5 3 3 0 01-3 5h-2V4z"/>', obPc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', obPlay: '<path d="M8 5l11 7-11 7z"/>' });
+const OB_KEY = () => "zo-onboarded:" + (uid || "x");
+function onboard(force) {
+  if (!force) { try { if (localStorage.getItem(OB_KEY())) return; } catch { return; } }
+  if (document.querySelector(".ob-scrim")) return;
+  const done = () => { try { localStorage.setItem(OB_KEY(), String(Date.now())); } catch {} s.remove(); };
+  const ideas = ["Build a portfolio site for me with a dark theme", "Make a to-do app in React with local storage", "Explain this error and how to fix it", "Teach me JavaScript promises with small exercises", "Plan a study timetable for my exams", "Make a landing page for my app with pricing"];
+  const steps = [
+    { k: "obSpark", h: "Meet Zohara Agent", p: "A coding platform that talks with you: it builds sites and apps, runs them right here, explains as it goes, and learns how you like to work.",
+      list: [["obCode", "Builds and runs your projects", "Websites and web apps open in the Preview beside the chat."], ["obPlug", "Uses your tools", "Connect apps like GitHub so it can work with them."], ["obBrain", "Remembers what matters", "Your preferences carry over to new chats."], ["obPc", "Reaches your computer", "With the desktop app, it can work on your own machine."]] },
+    { k: "obBrain", h: "Pick who answers", p: "Zohara Agent works with Claude, Gemini, GPT and others, with your own key or your Claude subscription.", model: true },
+    { k: "obPlay", h: "See what it builds", p: "Preview runs plain HTML, React, Vite and Next.js projects in a panel next to the chat, with a phone and tablet view, a terminal, and a button that sends errors back to the chat.", preview: true },
+    ...(restricted() ? [] : [{ k: "obPlug", h: "Connect your apps", p: "Connected apps give Zohara Agent tools: GitHub, Notion, Spotify and many more. For each one you choose which tools always run, which ask first, and which are blocked.", apps: true }]),
+    { k: "obSpark", h: "Try one of these", p: "Tap an idea to put it in the message box, or write your own.", ideas: true },
+  ];
+  let i = 0;
+  const s = document.createElement("div"); s.className = "ob-scrim"; s.setAttribute("role", "dialog"); s.setAttribute("aria-modal", "true"); s.setAttribute("aria-label", "Getting started");
+  s.innerHTML = '<div class="ob-card"><div class="ob-top"><div class="ob-dots"></div><button class="ob-skip">Skip</button></div><div class="ob-body"></div><div class="ob-foot"></div></div>';
+  document.body.appendChild(s);
+  s.querySelector(".ob-skip").onclick = done;
+  s.addEventListener("keydown", e => { if (e.key === "Escape") done(); });
+  const body = s.querySelector(".ob-body"), foot = s.querySelector(".ob-foot"), dots = s.querySelector(".ob-dots");
+  function paintStep() {
+    const st = steps[i];
+    dots.innerHTML = steps.map((_, j) => `<i class="${j <= i ? "on" : ""}"></i>`).join("");
+    body.innerHTML = `<div class="ob-mark">${icon(st.k)}</div><h2 class="ob-h"></h2><p class="ob-p"></p>`;
+    body.querySelector(".ob-h").textContent = st.h; body.querySelector(".ob-p").textContent = st.p;
+    if (st.list) { const l = document.createElement("div"); l.className = "ob-list"; st.list.forEach(([k, t, d]) => { const it = document.createElement("div"); it.className = "ob-item"; it.innerHTML = `<div class="k">${icon(k)}</div><div><div class="t"></div><div class="d"></div></div>`; it.querySelector(".t").textContent = t; it.querySelector(".d").textContent = d; l.appendChild(it); }); body.appendChild(l); }
+    if (st.model) {
+      const b = document.createElement("div"); b.className = "ob-state"; b.innerHTML = '<div class="c"><div class="pc-name2">Checking…</div><div class="pc-meta2"></div></div>'; body.appendChild(b);
+      const go = btn("Choose a model", "primary", () => { done(); settingsPage("model"); }); b.appendChild(go);
+      op("status").then(r => { b.querySelector(".pc-name2").textContent = r.ready ? "Ready: " + (ccNameOf(r.provider, r.model) || r.provider) : "No model yet"; b.querySelector(".pc-meta2").textContent = r.ready ? "You can change it any time from the model button under the message box." : "Choose one to start chatting."; go.textContent = r.ready ? "Change" : "Choose a model"; go.className = "btn" + (r.ready ? "" : " primary"); }).catch(() => { b.querySelector(".pc-name2").textContent = "Model settings"; });
+    }
+    if (st.preview) {
+      const b = document.createElement("div"); b.className = "ob-state";
+      b.innerHTML = '<div class="c"><div class="pc-name2">Turn on Preview</div><div class="pc-meta2">Part of Zohara Agent Beta. You can turn it off in Settings.</div></div>';
+      const sw = document.createElement("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = beta("preview"); sw.setAttribute("aria-label", "Turn on Preview");
+      sw.onchange = () => { const st2 = betaState(); if (sw.checked) { st2.on = true; st2.off = (st2.off || []).filter(x => x !== "preview"); } else { st2.off = [...new Set([...(st2.off || []), "preview"])]; } betaSave(st2); betaRepaint(); };
+      b.appendChild(sw); body.appendChild(b);
+    }
+    if (st.apps) { const b = document.createElement("div"); b.className = "ob-state"; b.innerHTML = '<div class="c"><div class="pc-name2">Connected apps</div><div class="pc-meta2">Browse the directory, or add one by its address.</div></div>'; b.appendChild(btn("Open", "", () => { done(); settingsPage("apps"); })); body.appendChild(b); }
+    if (st.ideas) { const c = document.createElement("div"); c.className = "ob-chips"; ideas.forEach(t => { const x = document.createElement("button"); x.className = "ob-chip"; x.textContent = t; x.onclick = () => { done(); if (nav !== "new" || chatId) showHome(); const ta = $("text"); if (ta) { ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true })); ta.focus(); } }; c.appendChild(x); }); body.appendChild(c); }
+    paint(s);
+    foot.innerHTML = "";
+    if (i > 0) foot.appendChild(btn("Back", "", () => { i--; paintStep(); }));
+    const next = btn(i === steps.length - 1 ? "Start chatting" : "Next", "primary", () => { if (i === steps.length - 1) done(); else { i++; paintStep(); } });
+    foot.appendChild(next); next.focus();
+  }
+  paintStep();
+}
 
 /* ---------- state ---------- */
 let chatId = "", stream = 0, busy = false, nav = "new", chatList = [], status = {}, mode = "Auto";
@@ -3226,7 +3298,7 @@ async function showActivity() {
 }
 
 /* ---------- settings: a list of pages, each with a Back button ---------- */
-const PAGES = [["model", "Model and profiles", "Which AI answers, its key, and saved presets."], ["personality", "Personality", "How Zohara Agent talks to you."], ["memory", "Memory", "What Zohara Agent remembers about you between chats."], ["general", "Appearance and permissions", "Light or dark, and what Zohara Agent may do on its own."], ["apps", "Connected apps", "Tools Zohara Agent can use (MCP servers)."], ["machines", "Machines", "Computers Zohara Agent can reach over SSH."], ["import", "Import", "Bring in MCP servers and instructions from Claude Code, Cursor and other tools."], ["sync", "Desktop sync", "Share chats and memory with the desktop app."], ["computers", "My computers", "Computers you can run Zohara Agent on from this page."], ["notifications", "Install and notifications", "Install Zohara Agent as an app, and get told when an answer is ready."], ["beta", "Zohara Agent Beta", "Try new features before everyone else."], ["account", "Account", "Your data, signed-in devices, export and delete."], ["data", "Data", "Saved chats."], ["about", "About", "Versions and updates."]];
+const PAGES = [["model", "Model and profiles", "Which AI answers, its key, and saved presets."], ["personality", "Personality", "How Zohara Agent talks to you."], ["memory", "Memory", "What Zohara Agent remembers about you between chats."], ["general", "Appearance and permissions", "Light or dark, and what Zohara Agent may do on its own."], ["apps", "Connected apps", "Tools Zohara Agent can use (MCP servers)."], ["machines", "Machines", "Computers Zohara Agent can reach over SSH."], ["import", "Import", "Bring in MCP servers and instructions from Claude Code, Cursor and other tools."], ["sync", "Desktop sync", "Share chats and memory with the desktop app."], ["computers", "My computers", "Computers you can run Zohara Agent on from this page."], ["notifications", "Install and notifications", "Install Zohara Agent as an app, and get told when an answer is ready."], ["beta", "Zohara Agent Beta", "Try new features before everyone else."], ["start", "Getting started", "Take the short tour again: model, Preview, connected apps and ideas to try."], ["account", "Account", "Your data, signed-in devices, export and delete."], ["data", "Data", "Saved chats."], ["about", "About", "Versions and updates."]];
 const pages = () => PAGES.filter(p => !(restricted() && ADMIN_PAGES.includes(p[0])));
 function row(title, sub, control) { const r = document.createElement("div"); r.className = "settings-row"; r.innerHTML = `<div class="col"><div class="pc-name2"></div>${sub ? '<div class="pc-meta2"></div>' : ""}</div>`; r.querySelector(".pc-name2").textContent = title; if (sub) r.querySelector(".pc-meta2").textContent = sub; if (control) r.appendChild(control); return r; }
 function cardOf(...rows) { const c = document.createElement("div"); c.className = "settings-card"; rows.forEach(r => c.appendChild(r)); return c; }
@@ -3244,7 +3316,7 @@ async function settingsPage(id) {
   view().style.overflow = ""; view().innerHTML = `<div class="pagebox narrow"><div class="page-head" id="ph" style="gap:10px"></div><div id="pbody"></div></div>`;
   $("ph").appendChild(bk); $("ph").insertAdjacentHTML("beforeend", '<div class="page-title"></div>'); $("ph").querySelector(".page-title").textContent = name;
   const b = $("pbody"); b.innerHTML = skel(4);
-  try { await ({ model: pageModel, personality: pagePersonality, memory: pageMemory, general: pageGeneral, apps: pageApps, machines: pageMachines, import: pageImport, sync: pageSync, computers: pageComputers, notifications: pageNotifications, beta: pageBeta, account: pageAccount, data: pageData, about: pageAbout })[id](b); } catch (e) { b.innerHTML = `<div class="msg-error">${esc(e.message)}</div>`; }
+  try { await ({ model: pageModel, personality: pagePersonality, memory: pageMemory, general: pageGeneral, apps: pageApps, machines: pageMachines, import: pageImport, sync: pageSync, computers: pageComputers, notifications: pageNotifications, beta: pageBeta, start: b => { b.innerHTML = ""; onboard(true); settingsHome(); }, account: pageAccount, data: pageData, about: pageAbout })[id](b); } catch (e) { b.innerHTML = `<div class="msg-error">${esc(e.message)}</div>`; }
 }
 async function pageModel(b) {
   const [s, prof, prov, hid] = await Promise.all([op("status"), getProfiles(true), getProviders(true), getSettings(true)]); b.innerHTML = "";
@@ -4618,6 +4690,7 @@ async function start(u, agreed) {
   document.querySelectorAll('[data-nav="projects"],[data-nav="artifacts"]').forEach(n => n.classList.toggle("hide", restricted())); /* Scheduled is for everybody: reminders and web search tasks on the server */
   try { await op("status"); } catch (e) { if (!NOAUTH && e.status === 401) { $("app").classList.add("hide"); $("login").classList.remove("hide"); $("err").textContent = e.message; signOut(auth); return; } }
   showHome(); refreshChats(); actFetch(); noteReady();
+  if (!pendingChat && !new URLSearchParams(location.search).get("chat")) onboard(false);
   nativeAfterStart(u);
   /* chats made on the computer appear here: refresh when the tab comes back, and once a minute */
   if (started) return; started = true;
