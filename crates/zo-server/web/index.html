@@ -831,6 +831,7 @@ const PV_BASE = id => "zo-preview-base:" + id;
 function pvBase(id) { try { const v = JSON.parse(localStorage.getItem(PV_BASE(id)) || "null"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
 function pvBaseSet(id, files) { if (!id) return; try { localStorage.setItem(PV_BASE(id), JSON.stringify(files)); } catch {} }
 function pvProject() { try { const p = JSON.parse(localStorage.getItem(PREVIEW_KEY) || "null"); return p && p.files && typeof p.files === "object" ? p : null; } catch { return null; } }
+function pvHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h >>> 0) + ":" + t.length; }
 /* the project as fenced file blocks, the way the agent writes them, at most 190 KB */
 function pvProjectText(p) {
   let out = "The project that the Preview runs now (" + Object.keys(p.files).length + " files). Change it by sending the changed files whole.\n";
@@ -1581,11 +1582,16 @@ async function send(opts) {
   try {
     /* with the Preview panel open, the agent gets what the preview shows now (page as text, console, problems), so it can check its work */
     let pvSent = null;
-    if (!re && !dsk && beta("preview") && (pvFromPreview || ($("pvPanel") && !$("pvPanel").classList.contains("hide")))) {
-      const st = await previewState(); if (st) taken.attachments.push({ kind: "text", name: "preview-now.txt", text: st });
-      /* the project's files too, unless this chat's own answers already hold them all */
-      const p = pvProject();
-      if (p && Object.keys(p.files).length) { taken.attachments.push({ kind: "text", name: "preview-project.txt", text: pvProjectText(p) }); pvSent = p.files; }
+    const pvOpen = $("pvPanel") && !$("pvPanel").classList.contains("hide"), pvP = beta("preview") ? pvProject() : null;
+    const pvMine = pvP && chatId && (pvP.id === chatId || Object.keys(pvBase(chatId)).length > 0);
+    if (!re && !dsk && beta("preview") && (pvFromPreview || pvOpen || pvMine)) {
+      if (pvFromPreview || pvOpen) { const st = await previewState(); if (st) taken.attachments.push({ kind: "text", name: "preview-now.txt", text: st }); }
+      /* the project's files go along whenever they changed since this chat last got them (and always from the Preview's buttons) */
+      if (pvP && Object.keys(pvP.files).length) {
+        const text = pvProjectText(pvP), h = pvHash(text), k = "zo-preview-sent:" + (chatId || "new");
+        let last = ""; try { last = localStorage.getItem(k) || ""; } catch {}
+        if (pvFromPreview || last !== h) { taken.attachments.push({ kind: "text", name: "preview-project.txt", text }); pvSent = pvP.files; try { if (chatId) localStorage.setItem(k, h); } catch {} }
+      }
     }
     pvFromPreview = false;
     if (pvSent && chatId) pvBaseSet(chatId, { ...pvBase(chatId), ...pvSent });

@@ -1144,6 +1144,61 @@ struct RemoteApprover {
     gone: Arc<AtomicBool>,
 }
 
+impl Clone for RemoteApprover {
+    fn clone(&self) -> Self {
+        RemoteApprover { out: self.out.clone(), pending: self.pending.clone(), next: self.next.clone(), gone: self.gone.clone() }
+    }
+}
+
+/// For one Claude Code answer: a private socket where its tools program (zo-mcp) asks for approvals, each passed to the person's
+/// page like any other approval. Without it the program had nobody to ask, and every step that needs a yes was refused.
+struct ApprovalBridge {
+    path: std::path::PathBuf,
+    stop: Arc<AtomicBool>,
+}
+
+impl ApprovalBridge {
+    fn start(approver: RemoteApprover) -> Option<ApprovalBridge> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::var("ZO_RUN_DIR").map(std::path::PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
+        let path = dir.join(format!("zo-approve-{}.sock", crate::claude_login::random_hex()));
+        let listener = std::os::unix::net::UnixListener::bind(&path).ok()?;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        listener.set_nonblocking(true).ok()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let st = stop.clone();
+        tenant::spawn(move || {
+            while !st.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((conn, _)) => {
+                        let a = approver.clone();
+                        tenant::spawn(move || {
+                            let _ = conn.set_nonblocking(false);
+                            let mut line = String::new();
+                            if BufReader::new(&conn).read_line(&mut line).is_err() {
+                                return;
+                            }
+                            let v: Value = serde_json::from_str(&line).unwrap_or_default();
+                            let ok = a.approve(v["tool"].as_str().unwrap_or(""), v["summary"].as_str().unwrap_or(""));
+                            let mut conn = conn;
+                            let _ = writeln!(conn, "{}", if ok { "allow" } else { "deny" });
+                        });
+                    }
+                    Err(_) => std::thread::sleep(Duration::from_millis(100)),
+                }
+            }
+        });
+        Some(ApprovalBridge { path, stop })
+    }
+}
+
+impl Drop for ApprovalBridge {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 impl Approver for RemoteApprover {
     fn approve(&self, tool: &str, summary: &str) -> bool {
         if self.gone.load(Ordering::SeqCst) {
@@ -1474,7 +1529,9 @@ fn send(req: &Value, mut reader: BufReader<UnixStream>, out: Arc<Mutex<UnixStrea
         if sel.provider == "claude-code" {
             let model = if sel.model.is_empty() { "sonnet".to_string() } else { sel.model.clone() };
             let prompt_text = format!("{unseen}{ask_text}{}", extra.text);
-            claude_code::run_in_mode(req.get("mode").and_then(Value::as_str).and_then(Mode::parse_known), &model, sel.effort.as_deref(), &mut session, &prompt_text, &system, &cancel, &mut on)
+            let bridge = if can_ask { ApprovalBridge::start(approver.clone()) } else { None };
+            let sock = bridge.as_ref().map(|b| b.path.to_string_lossy().into_owned());
+            claude_code::with_approvals(sock, || claude_code::run_in_mode(req.get("mode").and_then(Value::as_str).and_then(Mode::parse_known), &model, sel.effort.as_deref(), &mut session, &prompt_text, &system, &cancel, &mut on))
         } else {
             match Config::from_selection(&sel, &system) {
                 Ok(cfg) => agent::run_with(&cfg, &mut history, &format!("{unseen}{ask_text}"), extra, mode, &approver, questioner, &cancel, &mut on),
@@ -1628,6 +1685,37 @@ mod tests {
         let mut l = String::new();
         BufReader::new(client).read_line(&mut l).unwrap();
         serde_json::from_str(&l).unwrap()
+    }
+
+    #[test]
+    fn a_claude_code_step_that_needs_a_yes_is_asked_on_the_page() {
+        use std::io::{BufRead, BufReader};
+        let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
+        let pending: Arc<Mutex<HashMap<u64, mpsc::Sender<bool>>>> = Default::default();
+        let ap = RemoteApprover { out: Arc::new(Mutex::new(a)), pending: pending.clone(), next: Arc::new(AtomicU64::new(1)), gone: Arc::new(AtomicBool::new(false)) };
+        let bridge = ApprovalBridge::start(ap).expect("bridge");
+        // the page: reads the approval event and says yes
+        let p2 = pending.clone();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            BufReader::new(b).read_line(&mut line).unwrap();
+            let v: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(v["event"], "approval");
+            assert_eq!(v["tool"], "zohara_shell");
+            let id = v["id"].as_u64().unwrap();
+            for _ in 0..50 {
+                if let Some(tx) = p2.lock().unwrap().get(&id) { let _ = tx.send(true); return; }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        // the tools program asks through the socket it was given
+        std::env::set_var("ZO_APPROVE_SOCK", &bridge.path);
+        let yes = crate::approval::Approver::approve(&crate::approval::AppApprover, "zohara_shell", "zohara_shell\ncmd: ls");
+        std::env::remove_var("ZO_APPROVE_SOCK");
+        assert!(yes);
+        let path = bridge.path.clone();
+        drop(bridge);
+        assert!(!path.exists());
     }
 
     #[test]

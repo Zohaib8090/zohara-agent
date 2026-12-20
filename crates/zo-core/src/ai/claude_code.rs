@@ -268,6 +268,19 @@ pub fn run(model: &str, effort: Option<&str>, session: &mut Option<String>, prom
     run_in_mode(None, model, effort, session, prompt, system_extra, cancel, on_event)
 }
 
+thread_local! {
+    /// The socket where this answer's tools program asks the person to approve a step (set by the web service for one answer).
+    static APPROVE_SOCK: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with approvals of the tools program sent to `sock` (the web service listens there and asks the person's page).
+pub fn with_approvals<R>(sock: Option<String>, f: impl FnOnce() -> R) -> R {
+    APPROVE_SOCK.with(|s| *s.borrow_mut() = sock);
+    let r = f();
+    APPROVE_SOCK.with(|s| *s.borrow_mut() = None);
+    r
+}
+
 /// `run`, with a permission mode for this question only (None: the saved mode, as the tools server reads it).
 #[allow(clippy::too_many_arguments)]
 pub fn run_in_mode(mode: Option<crate::policy::Mode>, model: &str, effort: Option<&str>, session: &mut Option<String>, prompt: &str, system_extra: &str, cancel: &Arc<AtomicBool>, on_event: &mut dyn FnMut(Event)) -> Result<(), String> {
@@ -306,6 +319,9 @@ fn tools_env(tenant: Option<&crate::tenant::Tenant>, mode: Option<crate::policy:
     }
     if let Some(m) = mode {
         env["ZO_MCP_MODE"] = json!(m.name());
+    }
+    if let Some(p) = APPROVE_SOCK.with(|s| s.borrow().clone()) {
+        env["ZO_APPROVE_SOCK"] = json!(p);
     }
     env
 }

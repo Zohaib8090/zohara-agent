@@ -88,9 +88,24 @@ pub fn execute(name: &str, args: &Value, mode: Mode, approver: &dyn Approver) ->
     };
     // the few tools of a restricted account only read the web and keep notes: they never ask
     let restricted = crate::tenant::is_restricted();
-    let shell_cmd = (def.risk == Risk::Shell).then(|| args.get("cmd").and_then(Value::as_str).unwrap_or(""));
-    if !restricted && decide(mode, def.risk, shell_cmd) == Decision::Ask {
+    // the agent asks the person for a yes itself (a general permission prompt): the answer is the result
+    if name == "zohara_ask_permission" {
+        let what = args.get("action").and_then(Value::as_str).unwrap_or("").trim();
+        if what.is_empty() {
+            return Err("Say what you want to do in \"action\".".into());
+        }
+        let why = args.get("why").and_then(Value::as_str).unwrap_or("").trim();
+        let text = approval_text("Permission", &serde_json::json!({ "action": what, "why": why }))?;
+        let yes = approver.approve("Permission", &text);
+        audit::log(name, args, if yes { "approved" } else { "declined" });
+        return Ok(if yes { "The person approved it. Go ahead with exactly what you described.".into() } else { "The person did not approve it (or could not be asked). Do not do it; say so and offer another way.".into() });
+    }
+    if !restricted && crate::policy::decide_for(mode, name, def.risk, args) == Decision::Ask {
         let text = approval_text(name, args)?;
+        let text = match (mode, crate::policy::sensitive(name, args)) {
+            (Mode::Auto, Some(why)) => format!("{text}\n\nAsked even in Auto: {why}."),
+            _ => text,
+        };
         if !approver.approve(name, &text) {
             audit::log(name, args, "denied");
             return Err("The person did not approve this (or Zohara Agent is not running to ask). Nothing was done.".into());
@@ -242,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_risky_shell_command_asks_in_auto_mode() {
-        let r = ask(json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"zohara_shell","arguments":{"cmd":"touch /tmp/zo-should-not-exist"}}}), Mode::Auto);
+        let r = ask(json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"zohara_shell","arguments":{"cmd":"touch /tmp/zo-should-not-exist; rm -f /tmp/zo-other"}}}), Mode::Auto);
         assert_eq!(r["result"]["isError"], true);
         assert!(!std::path::Path::new("/tmp/zo-should-not-exist").exists());
     }

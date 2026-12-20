@@ -98,7 +98,12 @@ pub fn old_socket_paths() -> Vec<PathBuf> {
 pub struct AppApprover;
 impl Approver for AppApprover {
     fn approve(&self, tool: &str, summary: &str) -> bool {
-        let Some(mut s) = std::iter::once(socket_path()).chain(old_socket_paths()).find_map(|p| UnixStream::connect(p).ok()) else { return false };
+        // an answer on the web server names its own socket (the service passes the questions on to the person's page); otherwise the app
+        let paths: Vec<PathBuf> = match std::env::var("ZO_APPROVE_SOCK").ok().filter(|p| !p.trim().is_empty()) {
+            Some(p) => vec![PathBuf::from(p)],
+            None => std::iter::once(socket_path()).chain(old_socket_paths()).collect(),
+        };
+        let Some(mut s) = paths.into_iter().find_map(|p| UnixStream::connect(p).ok()) else { return false };
         let _ = s.set_read_timeout(Some(Duration::from_secs(120)));
         if writeln!(s, "{}", json!({ "tool": tool, "summary": summary })).is_err() {
             return false;
