@@ -24,7 +24,8 @@ self.addEventListener("message", e => {
   else if (d.type === "version" && e.source) e.source.postMessage({ type: "version", version: VERSION });
 });
 
-/* stale-while-revalidate for the shell only: the cached copy answers at once, a fresh one is fetched for the next time */
+/* the page itself is network-first (a reload always gets the newest version; the cached copy is only for when the network is
+   down); the icons and the manifest are stale-while-revalidate: the cached copy answers at once, a fresh one is kept for next time */
 self.addEventListener("fetch", e => {
   const r = e.request;
   if (r.method !== "GET") return;
@@ -35,7 +36,8 @@ self.addEventListener("fetch", e => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const hit = await cache.match(key);
-    const fresh = fetch(key === "/" ? "/" : r).then(res => { if (res.ok && !res.redirected) cache.put(key, res.clone()); return res; });
+    const fresh = fetch(key === "/" ? new Request("/", { cache: "no-cache" }) : r).then(res => { if (res.ok && !res.redirected) cache.put(key, res.clone()); return res; });
+    if (key === "/") { try { return await fresh; } catch (err) { if (hit) return hit; throw err; } }
     if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
     return fresh;
   })());

@@ -1584,8 +1584,8 @@ async function send(opts) {
     if (!re && !dsk && beta("preview") && (pvFromPreview || ($("pvPanel") && !$("pvPanel").classList.contains("hide")))) {
       const st = await previewState(); if (st) taken.attachments.push({ kind: "text", name: "preview-now.txt", text: st });
       /* the project's files too, unless this chat's own answers already hold them all */
-      const p = pvProject(), mine = new Set(); thread().querySelectorAll(".msg-ai-wrap").forEach(w => projectFiles(w._text || "").forEach(f => mine.add(f.path)));
-      if (p && Object.keys(p.files).length && Object.keys(p.files).some(k => !mine.has(k))) { taken.attachments.push({ kind: "text", name: "preview-project.txt", text: pvProjectText(p) }); pvSent = p.files; }
+      const p = pvProject();
+      if (p && Object.keys(p.files).length) { taken.attachments.push({ kind: "text", name: "preview-project.txt", text: pvProjectText(p) }); pvSent = p.files; }
     }
     pvFromPreview = false;
     if (pvSent && chatId) pvBaseSet(chatId, { ...pvBase(chatId), ...pvSent });
