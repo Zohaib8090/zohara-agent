@@ -1051,19 +1051,26 @@ fn main() {
     let public_url = if no_auth {
         None
     } else {
-        match env("ZO_PUBLIC_URL").or_else(|| env("RENDER_EXTERNAL_URL")) {
-            Some(u) => match devicelogin::parse_public_base(&u) {
-                Ok(b) => Some(b),
-                Err(e) => {
-                    eprintln!("zo-server: ZO_PUBLIC_URL / RENDER_EXTERNAL_URL: {e}");
-                    std::process::exit(2);
+        // a value with a slip in it (a path, :443, a second address pasted after it) is read as the address it starts with; a
+        // value that still makes no sense is reported and the next one is tried, so a typo in the settings never stops the server
+        let mut found = None;
+        for (name, v) in [("ZO_PUBLIC_URL", env("ZO_PUBLIC_URL")), ("RENDER_EXTERNAL_URL", env("RENDER_EXTERNAL_URL"))] {
+            let Some(v) = v else { continue };
+            match devicelogin::parse_public_base(&devicelogin::salvage_public_base(&v)) {
+                Ok(b) => {
+                    if b != v.trim().trim_end_matches('/') {
+                        eprintln!("zo-server: {name} was read as {b} (it should be only https:// and the host name).");
+                    }
+                    found = Some(b);
+                    break;
                 }
-            },
-            None => {
-                eprintln!("zo-server: set ZO_PUBLIC_URL (for example https://zohara-agent.duckdns.org): devices send people to <it>/device to sign in.");
-                std::process::exit(2);
+                Err(e) => eprintln!("zo-server: {name} is not usable: {e}. Trying the next address."),
             }
         }
+        if found.is_none() {
+            eprintln!("zo-server: set ZO_PUBLIC_URL (for example https://zohara-agent.duckdns.org): devices send people to <it>/device to sign in. Starting without it.");
+        }
+        found
     };
     let max_runs = env("ZO_MAX_RUNS").and_then(|m| m.parse::<usize>().ok()).filter(|n| *n > 0).unwrap_or(8);
 

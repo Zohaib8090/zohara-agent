@@ -420,9 +420,34 @@ pub fn parse_public_base(s: &str) -> Result<String, String> {
     Ok(format!("https://{}{}", host.to_ascii_lowercase(), port.map(|p| format!(":{p}")).unwrap_or_default()))
 }
 
+/// The address a settings value most likely means: the first `https://…` in it, cut at a space, comma, semicolon or quote, without
+/// its path, query or fragment, and without the default port :443. What comes out is still checked by [`parse_public_base`].
+pub fn salvage_public_base(s: &str) -> String {
+    let s = s.trim();
+    let Some(i) = s.find("https://") else { return s.to_string() };
+    let rest = &s[i + 8..];
+    let end = rest.find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '"' | '\'' | '/' | '?' | '#')).unwrap_or(rest.len());
+    let host = rest[..end].strip_suffix(":443").unwrap_or(&rest[..end]);
+    format!("https://{host}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slip_in_the_public_address_is_read_as_the_address_it_starts_with() {
+        let ok = |v: &str| parse_public_base(&salvage_public_base(v));
+        assert_eq!(ok("https://zohara-agent.duckdns.org").unwrap(), "https://zohara-agent.duckdns.org");
+        assert_eq!(ok(" https://zohara-agent.duckdns.org/device ").unwrap(), "https://zohara-agent.duckdns.org");
+        assert_eq!(ok("https://zohara-agent.duckdns.org:443").unwrap(), "https://zohara-agent.duckdns.org");
+        assert_eq!(ok("https://zohara-agent.duckdns.org, https://zohara-preview.duckdns.org").unwrap(), "https://zohara-agent.duckdns.org");
+        assert_eq!(ok("https://zohara-agent.duckdns.org https://zohara-preview.duckdns.org").unwrap(), "https://zohara-agent.duckdns.org");
+        assert_eq!(ok("https://zohara-agent.duckdns.org:10000").unwrap(), "https://zohara-agent.duckdns.org:10000");
+        // the value of 20 December: a list pasted into the one address
+        assert!(ok("https://zohara-agent.duckdns.https://zo-ai-server.onrender.com/org,https://zohara-agent.duckdns.org/preview.").is_err());
+        assert!(ok("zohara-agent.duckdns.org").is_err() && ok("http://x.org").is_err() && ok("https://a.org:x").is_err());
+    }
 
     fn dl() -> DeviceLogin {
         DeviceLogin::new(Limits::default())

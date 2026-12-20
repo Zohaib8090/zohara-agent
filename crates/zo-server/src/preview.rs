@@ -41,7 +41,22 @@ object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 /// The second origin, from `ZO_PREVIEW_ORIGIN` (https, no path), read once.
 pub fn preview_origin() -> Option<&'static str> {
     static O: OnceLock<Option<String>> = OnceLock::new();
-    O.get_or_init(|| clean_origin(&std::env::var("ZO_PREVIEW_ORIGIN").unwrap_or_default())).as_deref()
+    O.get_or_init(|| {
+        let raw = std::env::var("ZO_PREVIEW_ORIGIN").unwrap_or_default();
+        let Some(o) = clean_origin(&raw) else {
+            if !raw.trim().is_empty() {
+                eprintln!("zo-server: ZO_PREVIEW_ORIGIN is not usable: it must be only https:// and a second host name, for example https://zohara-preview.duckdns.org (no path, no list). The preview origin is off.");
+            }
+            return None;
+        };
+        // the app's own address can never be the preview's: every page of the app would answer as the preview
+        let app = crate::devicelogin::salvage_public_base(&std::env::var("ZO_PUBLIC_URL").unwrap_or_default());
+        if host_of(&o) == host_of(&app) {
+            eprintln!("zo-server: ZO_PREVIEW_ORIGIN is the app's own address; it must be a second name (see docs/PREVIEW.md). The preview origin is off.");
+            return None;
+        }
+        Some(o)
+    }).as_deref()
 }
 
 /// `https://name[:port]` and nothing else; `http://localhost...` is allowed for a local test.
