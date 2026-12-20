@@ -256,6 +256,8 @@ pub struct Connection {
     /// What the server says about itself when the connection starts: guidance for the model, and what it offers beyond tools.
     pub instructions: Option<String>,
     caps: Value,
+    /// The picture the server names for itself (serverInfo.icons, MCP 2025-06-18): an https address or a small data: image.
+    pub icon: Option<String>,
 }
 
 impl Drop for Connection {
@@ -354,12 +356,114 @@ pub fn clear_perms(server: &str) {
 
 /// What the Connected apps page shows for one server: connected (with its tools), waiting for a sign-in, or an error.
 pub fn check(cfg: &ServerConfig) -> Value {
+    let mut v = check_tools(cfg);
+    // the picture for the page, fetched here (the page never loads anything from the connector's site itself)
+    let own = v["icon"].as_str().map(str::to_string);
+    v["icon"] = icon_for(cfg, own.as_deref()).map(Value::String).unwrap_or(Value::Null);
+    v["auth"] = auth_of(cfg);
+    v["remote"] = Value::Bool(is_url(&cfg.command));
+    v
+}
+
+/// How a server signs in, for the connector page: "oauth" (a sign-in page made the token), "token" (a token the person pasted,
+/// sent as Bearer), "header" (a key in a header of their choice; only the header names are shown) or "none". Never a value.
+pub fn auth_of(cfg: &ServerConfig) -> Value {
+    let stored = crate::ai::keys::get(&token_id(&cfg.name));
+    let oauth = stored.as_deref().and_then(crate::mcp_oauth::Saved::parse).is_some();
+    let mut header_names: Vec<String> = cfg.secret_headers.clone();
+    header_names.extend(cfg.headers.keys().cloned());
+    header_names.sort();
+    header_names.dedup();
+    let kind = if oauth { "oauth" } else if stored.is_some() { "token" } else if !header_names.is_empty() { "header" } else { "none" };
+    serde_json::json!({"kind": kind, "headers": header_names, "client_id": cfg.client_id.is_some()})
+}
+
+static ICONS: std::sync::Mutex<Option<std::collections::HashMap<String, (std::time::Instant, Option<String>)>>> = std::sync::Mutex::new(None);
+
+/// A connector's picture as a small data: image, for the connector page: the icon its server names (serverInfo.icons), else the
+/// favicon of its address's site (the host, then the domain above it), else of its publisher's domain. Fetched by the server from
+/// public addresses only, at most 100 KB, png, jpeg, webp, gif or ico (never svg), and kept for a day.
+fn icon_for(cfg: &ServerConfig, own: Option<&str>) -> Option<String> {
+    if !is_url(&cfg.command) && own.is_none() {
+        return None;
+    }
+    let key = format!("{}|{}", cfg.name, cfg.command);
+    if let Some((at, v)) = ICONS.lock().ok()?.get_or_insert_with(Default::default).get(&key) {
+        if at.elapsed() < Duration::from_secs(86_400) {
+            return v.clone();
+        }
+    }
+    let mut tries: Vec<String> = Vec::new();
+    if let Some(o) = own {
+        if o.starts_with("data:") {
+            return Some(o.to_string());
+        }
+        tries.push(o.to_string());
+    }
+    let host = cfg.command.trim().strip_prefix("https://").unwrap_or("").split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    if !host.is_empty() && !host.contains(':') {
+        tries.push(format!("https://{host}/favicon.ico"));
+        let labels: Vec<&str> = host.split('.').collect();
+        if labels.len() > 2 {
+            tries.push(format!("https://{}/favicon.ico", labels[labels.len() - 2..].join(".")));
+        }
+    }
+    if let Some(p) = cfg.registry.as_deref().map(crate::connectors::publisher_of).filter(|p| !p.contains('/') && p.contains('.')) {
+        tries.push(format!("https://{p}/favicon.ico"));
+    }
+    tries.dedup();
+    let found = tries.iter().take(4).find_map(|u| fetch_icon(u));
+    if let Ok(mut g) = ICONS.lock() {
+        let m = g.get_or_insert_with(Default::default);
+        if m.len() > 500 {
+            m.clear();
+        }
+        m.insert(key, (std::time::Instant::now(), found.clone()));
+    }
+    found
+}
+
+fn fetch_icon(url: &str) -> Option<String> {
+    crate::tools::web::public_https_url(url).ok()?;
+    let r = crate::tools::web::public_agent(Duration::from_secs(4), Duration::from_secs(6)).get(url).call().ok()?;
+    let ct = r.content_type().to_ascii_lowercase();
+    let mime = match ct.as_str() {
+        "image/png" | "image/jpeg" | "image/webp" | "image/gif" => ct.clone(),
+        "image/x-icon" | "image/vnd.microsoft.icon" | "image/ico" => "image/x-icon".into(),
+        _ => return None,
+    };
+    let mut buf = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), 100 * 1024 + 1), &mut buf).ok()?;
+    if buf.len() < 16 || buf.len() > 100 * 1024 {
+        return None;
+    }
+    Some(format!("data:{mime};base64,{}", crate::control::b64(&buf)))
+}
+
+/// The first icon a server names for itself that a page may show: an https address, or a png, jpeg, webp or gif data: image
+/// (never svg, which can carry script) of at most 100 KB.
+pub fn server_icon(info: &Value) -> Option<String> {
+    info["icons"].as_array()?.iter().filter_map(|i| i["src"].as_str()).map(str::trim).find(|src| {
+        (src.starts_with("https://") && src.len() <= 2000 && !src.chars().any(|c| c.is_whitespace() || c == '"' || c == '\''))
+            || (src.len() <= 140_000 && ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,", "data:image/gif;base64,"].iter().any(|p| src.starts_with(p))
+                && src.bytes().skip(22).all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b',' | b';')))
+    }).map(str::to_string)
+}
+
+/// A header name a person may type for a key: letters, digits and dashes, not one the connection sets itself.
+pub fn valid_header_name(h: &str) -> bool {
+    let low = h.to_ascii_lowercase();
+    !h.is_empty() && h.len() <= 60 && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && !matches!(low.as_str(), "host" | "content-type" | "content-length" | "accept" | "mcp-session-id" | "mcp-protocol-version" | "connection" | "transfer-encoding")
+}
+
+fn check_tools(cfg: &ServerConfig) -> Value {
     let signed_in = crate::ai::keys::get(&token_id(&cfg.name)).is_some();
-    match Connection::start(cfg).and_then(|mut c| c.tools()) {
-        Ok(tools) => {
+    match Connection::start(cfg).and_then(|mut c| c.tools().map(|t| (t, c.icon.clone()))) {
+        Ok((tools, icon)) => {
             let perms = load_perms();
             let mine = perms.get(&cfg.name);
-            serde_json::json!({"status": "connected", "signed_in": signed_in, "tools": tools.iter().map(|t| serde_json::json!({
+            serde_json::json!({"status": "connected", "signed_in": signed_in, "icon": icon, "tools": tools.iter().map(|t| serde_json::json!({
                 "name": t.name, "description": t.description.chars().take(300).collect::<String>(), "read_only": t.read_only,
                 "permission": mine.and_then(|m| m.get(&t.name)).cloned().unwrap_or_else(|| "default".into()),
             })).collect::<Vec<_>>()})
@@ -451,7 +555,7 @@ impl Connection {
                 }
             }
         });
-        let mut c = Connection { server: cfg.name.clone(), t: Transport::Stdio { child, stdin, rx }, next_id: 1, instructions: None, caps: Value::Null };
+        let mut c = Connection { server: cfg.name.clone(), t: Transport::Stdio { child, stdin, rx }, next_id: 1, instructions: None, caps: Value::Null, icon: None };
         c.handshake()?;
         Ok(c)
     }
@@ -479,7 +583,7 @@ impl Connection {
                 headers.insert(h.clone(), v);
             }
         }
-        let mk = |url: String| Connection { server: cfg.name.clone(), t: Transport::Http { url, agent: agent.clone(), token: token.clone(), saved: saved.clone(), session: None, headers: headers.clone(), protocol: None }, next_id: 1, instructions: None, caps: Value::Null };
+        let mk = |url: String| Connection { server: cfg.name.clone(), t: Transport::Http { url, agent: agent.clone(), token: token.clone(), saved: saved.clone(), session: None, headers: headers.clone(), protocol: None }, next_id: 1, instructions: None, caps: Value::Null, icon: None };
         let mut c = mk(url.clone());
         match c.handshake() {
             Ok(()) => Ok(c),
@@ -488,7 +592,13 @@ impl Connection {
                 let mut c2 = mk(format!("{}/mcp", url.trim_end_matches('/')));
                 // if the site's own address says "no" (404, 405) but its /mcp address answers, what /mcp says is the real answer
                 // (a sign-in is wanted, for one); if the site could not be reached at all, that is what to report
-                c2.handshake().map(|_| c2).map_err(|second| if first.starts_with("Could not reach") { first } else { second })
+                // but a real answer from the site's own address (it wants a sign-in, or refused the token: Vercel's https://mcp.vercel.com
+                // does) is kept over a 404 or 405 from …/mcp, which only says that address does not exist
+                c2.handshake().map(|_| c2).map_err(|second| {
+                    let real = first.starts_with(NEEDS_SIGN_IN) || first.starts_with("The server refused");
+                    let missing = second.contains("error 404") || second.contains("error 405");
+                    if first.starts_with("Could not reach") || real || missing { first } else { second }
+                })
             }
             Err(e) => Err(e),
         }
@@ -502,6 +612,7 @@ impl Connection {
         }), Duration::from_secs(20))?;
         self.instructions = r["instructions"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
         self.caps = r["capabilities"].clone();
+        self.icon = server_icon(&r["serverInfo"]);
         // from now on every request names the protocol version the server agreed to
         if let (Transport::Http { protocol, .. }, Some(v)) = (&mut self.t, r["protocolVersion"].as_str()) {
             *protocol = Some(v.to_string());
@@ -855,6 +966,21 @@ done
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_servers_own_icon_is_shown_only_when_it_is_a_plain_picture() {
+        let i = |src: &str| server_icon(&serde_json::json!({"icons": [{"src": src}]}));
+        assert_eq!(i("https://example.com/logo.png").as_deref(), Some("https://example.com/logo.png"));
+        assert!(i("data:image/png;base64,iVBORw0KGgo=").is_some());
+        assert!(i("http://example.com/a.png").is_none() && i("data:image/svg+xml;base64,PHN2Zz4=").is_none() && i("javascript:alert(1)").is_none());
+        assert!(server_icon(&serde_json::json!({"name": "x"})).is_none());
+    }
+
+    #[test]
+    fn header_names_for_keys_are_plain_and_not_the_connections_own() {
+        assert!(valid_header_name("X-API-Key") && valid_header_name("Authorization"));
+        assert!(!valid_header_name("Host") && !valid_header_name("Mcp-Session-Id") && !valid_header_name("X Key") && !valid_header_name("a:b") && !valid_header_name(""));
+    }
 
     #[test]
     fn a_tool_choice_is_kept_per_server_and_default_removes_it() {

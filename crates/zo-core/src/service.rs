@@ -899,7 +899,10 @@ fn handle(op: &str, req: &Value) -> Result<Value, String> {
         }
         "mcp_list" => {
             let all = crate::mcp_client::load_servers();
-            Ok(json!({"servers": all.iter().map(|s| json!({"name": s.name, "command": s.command, "enabled": s.enabled && !s.held, "held": s.held, "registry": s.registry, "address_changed": s.address_changed})).collect::<Vec<_>>()}))
+            Ok(json!({"servers": all.iter().map(|s| json!({"name": s.name, "command": s.command, "enabled": s.enabled && !s.held, "held": s.held, "registry": s.registry, "address_changed": s.address_changed,
+                "verified": s.registry.as_deref().is_some_and(|id| crate::connectors::is_verified(id, &[s.command.trim()])),
+                "publisher": s.registry.as_deref().map(crate::connectors::publisher_of),
+                "remote": crate::mcp_client::is_url(&s.command), "auth": crate::mcp_client::auth_of(s)["kind"].clone()})).collect::<Vec<_>>()}))
         }
         "mcp_add" => {
             let mut a = json!({"name": s(req, "name"), "address": s(req, "address")});
@@ -939,6 +942,58 @@ fn handle(op: &str, req: &Value) -> Result<Value, String> {
         // signing in to a server from the web: the sign-in page comes back to the web app's own address ("redirect", set by the server)
         "mcp_signin_start" => mcp_signin_start(s(req, "name"), s(req, "redirect")),
         "mcp_signin_finish" => mcp_signin_finish(s(req, "state"), s(req, "code"), s(req, "error")),
+        // the connector page: how a remote server signs in. "token" keeps a pasted token (sent as Bearer), "header" keeps a key sent
+        // in a header the person names, "oauth" keeps the client id (and secret) registered for Zohara Agent there before a sign-in,
+        // "none" forgets every key. A value is written to the key store only, never shown again.
+        "mcp_set_auth" => {
+            let (name, kind) = (s(req, "name"), s(req, "kind"));
+            let cfg = crate::mcp_client::load_servers().into_iter().find(|x| x.name == name).ok_or("no such server")?;
+            if !crate::mcp_client::is_url(&cfg.command) {
+                return Err("Only a server with a web address signs in from here.".into());
+            }
+            let value = s(req, "value").trim().to_string();
+            match kind {
+                "token" | "header" if value.is_empty() || value.len() > 8000 || value.chars().any(char::is_control) => return Err("Paste the key or token (one line).".into()),
+                _ => {}
+            }
+            let header = s(req, "header").trim().to_string();
+            if kind == "header" && !crate::mcp_client::valid_header_name(&header) {
+                return Err("The header name can have letters, digits and dashes, for example X-API-Key.".into());
+            }
+            if !matches!(kind, "token" | "header" | "oauth" | "none") {
+                return Err("unknown sign-in kind".into());
+            }
+            // the old keys go first, so a server never sends two ways of signing in
+            if kind != "oauth" {
+                crate::mcp_client::clear_secrets(&cfg);
+            }
+            let client = s(req, "client_id").trim().to_string();
+            let secret = s(req, "client_secret").trim().to_string();
+            crate::mcp_client::update_servers(|all| {
+                let x = all.iter_mut().find(|x| x.name == name).ok_or("no such server")?;
+                match kind {
+                    "header" => {
+                        x.secret_headers = vec![header.clone()];
+                        x.headers.retain(|k, _| !k.eq_ignore_ascii_case(&header));
+                    }
+                    "oauth" => {
+                        if !client.is_empty() {
+                            x.client_id = Some(client.clone());
+                            x.client_secret = (!secret.is_empty()).then(|| secret.clone());
+                        }
+                    }
+                    _ => x.secret_headers.clear(),
+                }
+                Ok::<_, &str>(())
+            })?;
+            match kind {
+                "token" => crate::ai::keys::set(&crate::mcp_client::token_id(name), &value)?,
+                "header" => crate::ai::keys::set(&crate::mcp_client::header_id(name, &header), &value)?,
+                _ => {}
+            }
+            let cfg = crate::mcp_client::load_servers().into_iter().find(|x| x.name == name).ok_or("no such server")?;
+            Ok(crate::mcp_client::check(&cfg))
+        }
         "mcp_signout" => {
             let name = s(req, "name");
             let cfg = crate::mcp_client::load_servers().into_iter().find(|x| x.name == name).ok_or("no such server")?;
@@ -1358,6 +1413,14 @@ fn send(req: &Value, mut reader: BufReader<UnixStream>, out: Arc<Mutex<UnixStrea
     };
     let mut session = chat.session.clone();
     let mut history = chat.history.clone();
+    // what the other kind of model said in this chat (the person switched models): given to this one before the message.
+    // (the person's new message is already the last entry, so it is left out)
+    let seen_before = chat.entries.len().saturating_sub(1);
+    let unseen = if sel.provider == "claude-code" {
+        chats::unseen_part(&chat.entries[..seen_before], chat.session_upto, session.is_some())
+    } else {
+        chats::unseen_part(&chat.entries[..seen_before], chat.history_upto, !history.is_empty())
+    };
     let mut entries = std::mem::take(&mut chat.entries);
     if let Some(n) = &notice {
         entries.push(entry("msg-error", format!("✗ {n}")));
@@ -1410,11 +1473,11 @@ fn send(req: &Value, mut reader: BufReader<UnixStream>, out: Arc<Mutex<UnixStrea
         };
         if sel.provider == "claude-code" {
             let model = if sel.model.is_empty() { "sonnet".to_string() } else { sel.model.clone() };
-            let prompt_text = format!("{ask_text}{}", extra.text);
+            let prompt_text = format!("{unseen}{ask_text}{}", extra.text);
             claude_code::run_in_mode(req.get("mode").and_then(Value::as_str).and_then(Mode::parse_known), &model, sel.effort.as_deref(), &mut session, &prompt_text, &system, &cancel, &mut on)
         } else {
             match Config::from_selection(&sel, &system) {
-                Ok(cfg) => agent::run_with(&cfg, &mut history, &ask_text, extra, mode, &approver, questioner, &cancel, &mut on),
+                Ok(cfg) => agent::run_with(&cfg, &mut history, &format!("{unseen}{ask_text}"), extra, mode, &approver, questioner, &cancel, &mut on),
                 Err(e) => Err(e),
             }
         }
@@ -1435,6 +1498,11 @@ fn send(req: &Value, mut reader: BufReader<UnixStream>, out: Arc<Mutex<UnixStrea
     chat.entries = entries;
     chat.history = history;
     chat.session = session;
+    if sel.provider == "claude-code" {
+        chat.session_upto = Some(chat.entries.len());
+    } else {
+        chat.history_upto = Some(chat.entries.len());
+    }
     chat.branches = chat.snapshot_branches();
     chat.updated = chats::now_millis();
     crate::ai::memory_agent::after_turn_in(&chat.id, &chat.title, &chat.entries, &project);

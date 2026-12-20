@@ -160,7 +160,7 @@ pub fn definitions() -> &'static [ToolDef] {
     use Risk::*;
     &[
         ToolDef { name: "zohara_fs_read", description: "Read a text file (up to 1 MB).", risk: Read, params: &[P_PATH] },
-        ToolDef { name: "zohara_fs_write", description: "Write a text file, or append to it.", risk: Change,
+        ToolDef { name: "zohara_fs_write", description: "Write a text file, or append to it. Makes the missing folders. Use this to create or change any file, never node -e, echo or a heredoc in the shell.", risk: Change,
             params: &[P_PATH, ("content", "string", "Text to write", true), ("append", "boolean", "Add to the end instead of replacing", false)] },
         ToolDef { name: "zohara_fs_list", description: "List a folder.", risk: Read,
             params: &[P_PATH, ("recursive", "boolean", "Go into sub-folders (3 levels, 500 entries)", false)] },
@@ -173,7 +173,7 @@ pub fn definitions() -> &'static [ToolDef] {
         ToolDef { name: "zohara_view_image", description: "Look at a picture file (png, jpg, webp or gif): it is shown to you with the result. Use it for a screenshot you were told about, or any image the person points to. Only models that can see pictures get it.", risk: Read,
             params: &[("path", "string", "Path of the picture file", true)] },
         ToolDef { name: "zohara_system", description: "CPU, memory, GPU, disks, kernel, user.", risk: Read, params: &[] },
-        ToolDef { name: "zohara_shell", description: "Run a shell command (2 minutes at most).", risk: Shell,
+        ToolDef { name: "zohara_shell", description: "Run a shell command (2 minutes by default, up to 10 with timeout).", risk: Shell,
             params: &[("cmd", "string", "The command", true), ("timeout", "integer", "Seconds, at most 600. Default 120, or 600 for installs and builds (npm/pnpm/yarn install, npx create-..., cargo build, pip install, git clone)", false)] },
         ToolDef { name: "zohara_process_list", description: "Running processes, busiest first (top 40).", risk: Read, params: &[] },
         ToolDef { name: "zohara_process_kill", description: "Stop a process by id (SIGTERM, or SIGKILL with force).", risk: Change,

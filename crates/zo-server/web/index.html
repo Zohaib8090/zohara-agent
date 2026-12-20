@@ -471,6 +471,63 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .ctl-list{display:flex;flex-direction:column;gap:2px;max-height:60dvh;overflow:auto}
 .ctl-item{display:flex;width:100%;min-width:0;justify-content:flex-start;gap:10px;min-height:44px;padding:8px 10px;border-radius:9px;text-align:left}.ctl-item:hover:not(:disabled){background:var(--hov)}
 .ctl-item svg{color:var(--icon)}.ctl-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.ctl-meta{font-size:12px;color:var(--dim);flex:none}
+
+/* code blocks fold like Claude's: a header with the file and its size; the arrow opens and closes it */
+.code-block.fold .code-body{display:none}
+.code-fold{display:inline-flex;align-items:center;gap:6px;flex:1;min-width:0;background:none;border:0;color:var(--dim);font-size:12px;padding:4px 0;cursor:pointer;text-align:left}
+.code-fold svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;transition:transform .15s}
+.code-block:not(.fold) .code-fold svg{transform:rotate(90deg)}
+.code-fold .cf-name{color:var(--text2);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-block.fold{cursor:default}.code-block.fold .code-head{padding-bottom:4px}
+/* the live preview beside the chat */
+.pv-panel{position:fixed;top:0;right:0;bottom:0;width:min(52vw,900px);background:var(--card);border-left:1px solid var(--line2);z-index:28;display:flex;flex-direction:column;box-shadow:-12px 0 32px var(--shadow)}
+.pv-panel.hide{display:none}
+.pv-ph{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.pv-ph .t{flex:1;font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px;min-width:0}.pv-ph .t i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.pv-seg{display:inline-flex;background:var(--input);border:1px solid var(--line);border-radius:9px;padding:2px}
+.pv-seg button{background:none;border:0;color:var(--dim);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer}.pv-seg button.on{background:var(--raise);color:var(--text)}
+.pv-stage{flex:1;min-height:0;display:flex;justify-content:center;background:var(--bg);overflow:auto}
+.pv-stage iframe{border:0;width:100%;height:100%;background:var(--bg);transition:width .2s}
+.pv-stage.tablet iframe{width:820px;max-width:100%;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.pv-stage.phone iframe{width:400px;max-width:100%;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+body.pv-open .main{margin-right:min(52vw,900px)}
+@media(max-width:900px){.pv-panel{width:100vw}body.pv-open .main{margin-right:0}.pv-seg{display:none}}
+/* one dropdown for the whole app (zoSelect): every <select> is drawn with it */
+.zs-native{display:none!important}
+.zs-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;padding:7px 12px;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px;cursor:pointer;text-align:left;max-width:100%}
+.zs-btn:hover{border-color:var(--line2)}.zs-btn:focus-visible,.zs-btn.open{outline:none;border-color:var(--accent)}
+.zs-btn:disabled{opacity:.55;cursor:default}
+.zs-btn .zs-v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zs-btn svg{width:14px;height:14px;flex:none;stroke:var(--icon);fill:none;stroke-width:2.5;transition:transform .15s}.zs-btn.open svg{transform:rotate(180deg)}
+.zs-menu{position:fixed;z-index:60;background:var(--pop);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 14px 36px rgba(0,0,0,.45);overflow:auto;overscroll-behavior:contain;animation:zsIn .12s ease-out}
+@keyframes zsIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.zs-opt{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:var(--text);font:inherit;font-size:14px;text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer}
+.zs-opt .zs-l{flex:1;min-width:0}.zs-opt .zs-ck{width:16px;color:var(--accent);display:flex}.zs-opt .zs-ck svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.5}
+.zs-opt.act{background:var(--hov)}.zs-opt.sel{color:var(--accent)}.zs-opt:disabled{color:var(--dimmer);cursor:default}
+.zs-grp{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--dimmer);padding:8px 10px 3px}
+@media(pointer:coarse){.zs-opt{min-height:44px}}
+/* connectors: picture, blue tick, state, the page of one connector */
+.cn-ic{width:36px;height:36px;border-radius:9px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--raise);color:var(--text);font-weight:600;font-size:15px;overflow:hidden;border:1px solid var(--line)}
+.cn-ic img{width:100%;height:100%;object-fit:contain;background:#fff}
+.cn-ic.big{width:52px;height:52px;border-radius:13px;font-size:22px}
+.vtick{display:inline-flex;vertical-align:-3px;margin-left:5px}.vtick svg{width:16px;height:16px}
+.cn-row{display:flex;align-items:center;gap:12px}.cn-row .col{flex:1;min-width:0}
+.settings-row.cn-click{cursor:pointer}.settings-row.cn-click:hover{background:var(--hov)}
+.cn-head{display:flex;align-items:center;gap:14px;margin:6px 0 14px}.cn-head .nm{font-size:20px;font-weight:600;display:flex;align-items:center}.cn-head .ad{font-size:12.5px;color:var(--dim);overflow-wrap:anywhere}
+.cn-pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--raise);color:var(--dim)}
+.cn-pill i{width:7px;height:7px;border-radius:50%;background:var(--dim)}.cn-pill.ok{color:#5FD48A}.cn-pill.ok i{background:#5FD48A}.cn-pill.bad{color:var(--danger)}.cn-pill.bad i{background:var(--danger)}.cn-pill.busy i{background:var(--accent);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.cn-seg{display:inline-flex;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:2px;flex:none}
+.cn-seg button{border:0;background:none;color:var(--dim);font:inherit;font-size:12px;padding:5px 9px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.cn-seg button.on{background:var(--raise);color:var(--text)}.cn-seg button.on.al{color:#5FD48A}.cn-seg button.on.bl{color:var(--danger)}.cn-seg button.on.as{color:var(--accent)}
+.cn-tool{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line)}
+.cn-tool:first-child{border-top:0}.cn-tool .col{flex:1;min-width:0}.cn-tool .tn{font-size:14px}.cn-tool .td{font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cn-gh{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--hov);font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}.cn-gh span{flex:1}
+@media(max-width:640px){.cn-tool{flex-wrap:wrap}.cn-seg{width:100%}.cn-seg button{flex:1}}
+.auth-opt{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;margin:8px 0;cursor:pointer;background:var(--input)}
+.auth-opt.on{border-color:var(--accent);background:var(--hov)}.auth-opt .rd{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);margin-top:2px;flex:none}.auth-opt.on .rd{border:5px solid var(--accent)}
+.auth-opt .c{flex:1}.auth-opt .h{font-weight:600;font-size:14px}.auth-opt .d{font-size:12.5px;color:var(--dim);margin-top:2px}
+.auth-more{margin-top:10px}
 </style>
 <script>
 /* keep the composer above the on-screen keyboard: follow the visual viewport (Chrome keeps the layout viewport full height when interactive-widget is not honoured) */
@@ -674,7 +731,9 @@ function md(src) {
   const out = []; const parts = String(src).split(/```/);
   parts.forEach((p, i) => {
     if (i % 2) { const nl = p.indexOf("\n"), lang = (nl >= 0 ? p.slice(0, nl) : "").trim(), code = nl >= 0 ? p.slice(nl + 1) : p, file = fileOf(lang);
-      out.push(`<div class="code-block"><div class="code-head"><span class="code-lang">${esc(file || lang || "code")}</span><button class="icon-btn" style="min-width:28px;min-height:28px" data-copy title="Copy">${icon("copy")}</button></div><pre class="code-body">${esc(code.replace(/\n$/, ""))}</pre></div>`); return; }
+      const body = code.replace(/\n$/, ""), n = body ? body.split("\n").length : 0, closed = i < parts.length - 1, small = n <= 6 && !file;
+      const size = n + (n === 1 ? " line" : " lines") + (closed ? "" : " · writing…");
+      out.push(`<div class="code-block${small ? "" : " fold"}" data-ci="${(i - 1) / 2}"><div class="code-head"><button class="code-fold" data-fold title="Show or hide the code">${icon("chevR")}<span class="cf-name">${esc(file || lang || "code")}</span><span>${esc(size)}</span></button><button class="icon-btn" style="min-width:28px;min-height:28px" data-copy title="Copy">${icon("copy")}</button></div><pre class="code-body">${esc(body)}</pre></div>`); return; }
     let list = null;
     const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
     p.split("\n").forEach(line => {
@@ -756,8 +815,26 @@ async function openPreview(d) {
     const t = setTimeout(() => { previewBC.removeEventListener("message", on); res(false); }, 300);
     previewBC.addEventListener("message", on); previewBC.postMessage({ type: "ping" });
   });
-  if (open) { previewBC.postMessage({ type: "load" }); toast("Updated the open Preview tab"); return; }
-  if (!window.open("/preview", "zo-preview")) toast("Allow pop-ups for this site to open the Preview tab.");
+  if (open) { previewBC.postMessage({ type: "load" }); pvPanel(true); return; }
+  pvPanel(true, true);
+}
+/* the preview beside the chat: the /preview page in a frame, with phone, tablet and computer widths, Reload, Open in a new tab and
+   Close. A site that needs npm (React, Vite, Next.js) runs only where the browser isolates the page, which a frame inside this app
+   is not, so the frame offers its own tab for those. */
+function pvPanel(show, fresh) {
+  let p = $("pvPanel");
+  if (!p) {
+    p = document.createElement("aside"); p.id = "pvPanel"; p.className = "pv-panel hide"; p.setAttribute("aria-label", "Preview");
+    p.innerHTML = `<div class="pv-ph"><div class="t"><i></i>Preview</div><div class="pv-seg" role="group" aria-label="Width"><button class="on" data-w="" title="Computer">${icon("desk")}</button><button data-w="tablet" title="Tablet">${icon("tab")}</button><button data-w="phone" title="Phone">${icon("phone")}</button></div><button class="icon-btn" data-pv="reload" title="Reload">${icon("refresh")}</button><button class="icon-btn" data-pv="tab" title="Open in a new tab">${icon("ext")}</button><button class="icon-btn" data-pv="close" title="Close the preview">${icon("aX")}</button></div><div class="pv-stage"><iframe title="Preview of the project" allow="clipboard-write"></iframe></div>`;
+    document.body.appendChild(p); paint(p);
+    const fr = p.querySelector("iframe"), st = p.querySelector(".pv-stage");
+    p.querySelectorAll(".pv-seg button").forEach(b => b.onclick = () => { p.querySelectorAll(".pv-seg button").forEach(x => x.classList.toggle("on", x === b)); st.className = "pv-stage " + b.dataset.w; });
+    p.querySelector('[data-pv="reload"]').onclick = () => { fr.src = "/preview?embed=1&t=" + Date.now(); };
+    p.querySelector('[data-pv="tab"]').onclick = () => { if (!window.open("/preview", "zo-preview")) toast("Allow pop-ups for this site to open the preview in a tab."); };
+    p.querySelector('[data-pv="close"]').onclick = () => pvPanel(false);
+  }
+  if (show && (fresh || !p.querySelector("iframe").src)) p.querySelector("iframe").src = "/preview?embed=1&t=" + Date.now();
+  p.classList.toggle("hide", !show); document.body.classList.toggle("pv-open", !!show);
 }
 /* the Preview tab's "Ask Zohara to fix": the errors go into the message box; the person presses Send */
 function previewFix(t) {
@@ -767,6 +844,63 @@ function previewFix(t) {
   ta.dispatchEvent(new Event("input", { bubbles: true })); ta.focus();
   toast("The preview's errors are in the message box. Press Send to ask for a fix.", 4000);
 }
+
+
+/* ---------- zoSelect: the one dropdown of the app ----------
+   Every <select> on the page is drawn with it, whatever its options (any number, with or without groups): the native element stays
+   (hidden) and keeps the value, so code that reads .value or listens for "change" works as before. Keyboard: arrows, Home, End,
+   Enter, Escape and type-ahead. */
+const zsSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+const zsIdx = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex");
+function zoSelect(sel) {
+  if (sel._zs || sel.multiple || sel.size > 1 || sel.closest("[data-native]")) return;
+  const b = document.createElement("button"); b.type = "button"; b.className = "zs-btn";
+  b.setAttribute("aria-haspopup", "listbox"); b.innerHTML = `<span class="zs-v"></span>${icon("chevD")}`;
+  if (sel.style.width) b.style.width = sel.style.width; else if (sel.classList.contains("field-input")) b.style.width = "100%";
+  if (sel.style.flex) b.style.flex = sel.style.flex;
+  const lab = sel.getAttribute("aria-label"); if (lab) b.setAttribute("aria-label", lab);
+  sel.classList.add("zs-native"); sel.after(b); sel._zs = b;
+  const paintBtn = () => { const o = sel.options[sel.selectedIndex]; b.querySelector(".zs-v").textContent = o ? o.textContent : ""; b.disabled = sel.disabled; };
+  sel._zsPaint = paintBtn; paintBtn();
+  Object.defineProperty(sel, "value", { configurable: true, get() { return zsSetter.get.call(this); }, set(v) { zsSetter.set.call(this, v); paintBtn(); } });
+  Object.defineProperty(sel, "selectedIndex", { configurable: true, get() { return zsIdx.get.call(this); }, set(v) { zsIdx.set.call(this, v); paintBtn(); } });
+  new MutationObserver(paintBtn).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+  sel.addEventListener("change", paintBtn);
+  b.onclick = () => zsOpen(sel, b);
+  b.onkeydown = e => { if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); zsOpen(sel, b); } };
+}
+function zsClose() { document.querySelectorAll(".zs-menu").forEach(m => { m._b?.classList.remove("open"); m._b?.setAttribute("aria-expanded", "false"); m.remove(); }); }
+function zsOpen(sel, b) {
+  if (b.classList.contains("open")) return zsClose();
+  zsClose(); if (sel.disabled) return;
+  const m = document.createElement("div"); m.className = "zs-menu"; m.setAttribute("role", "listbox"); m._b = b;
+  const opts = [];
+  const add = (o) => { const x = document.createElement("button"); x.type = "button"; x.className = "zs-opt" + (o.selected ? " sel" : ""); x.setAttribute("role", "option"); x.disabled = o.disabled; x.innerHTML = `<span class="zs-l"></span><span class="zs-ck">${o.selected ? icon("check") : ""}</span>`; x.querySelector(".zs-l").textContent = o.textContent; x.onclick = () => pick(o.index); x.onmousemove = () => act(opts.indexOf(x)); m.appendChild(x); opts.push(x); x._i = o.index; };
+  for (const c of sel.children) { if (c.tagName === "OPTGROUP") { const h = document.createElement("div"); h.className = "zs-grp"; h.textContent = c.label; m.appendChild(h); [...c.children].forEach(add); } else if (c.tagName === "OPTION") add(c); }
+  let cur = Math.max(0, opts.findIndex(x => x._i === sel.selectedIndex));
+  const act = i => { if (i < 0 || i >= opts.length) return; opts[cur]?.classList.remove("act"); cur = i; opts[cur].classList.add("act"); opts[cur].scrollIntoView({ block: "nearest" }); };
+  const pick = i => { if (sel.selectedIndex !== i) { zsIdx.set.call(sel, i); sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true })); } sel._zsPaint(); zsClose(); b.focus(); };
+  document.body.appendChild(m); b.classList.add("open"); b.setAttribute("aria-expanded", "true");
+  const r = b.getBoundingClientRect(), below = innerHeight - r.bottom - 10, above = r.top - 10, up = below < 220 && above > below;
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 180) - 8)) + "px"; m.style.minWidth = Math.max(r.width, 180) + "px"; m.style.maxWidth = (innerWidth - 16) + "px";
+  m.style.maxHeight = Math.min(360, up ? above : below) + "px";
+  if (up) m.style.bottom = (innerHeight - r.top + 6) + "px"; else m.style.top = (r.bottom + 6) + "px";
+  act(cur);
+  let typed = "", tt = 0;
+  m.tabIndex = -1; m.focus();
+  m.onkeydown = e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); let i = cur + 1; while (i < opts.length && opts[i].disabled) i++; act(i); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); let i = cur - 1; while (i >= 0 && opts[i].disabled) i--; act(i); }
+    else if (e.key === "Home") { e.preventDefault(); act(0); } else if (e.key === "End") { e.preventDefault(); act(opts.length - 1); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (opts[cur] && !opts[cur].disabled) pick(opts[cur]._i); }
+    else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); zsClose(); b.focus(); }
+    else if (e.key.length === 1) { clearTimeout(tt); typed += e.key.toLowerCase(); tt = setTimeout(() => typed = "", 700); const i = opts.findIndex(x => x.textContent.toLowerCase().startsWith(typed)); if (i >= 0) act(i); }
+  };
+  setTimeout(() => document.addEventListener("mousedown", function h(e) { if (!m.contains(e.target) && e.target !== b && !b.contains(e.target)) { zsClose(); document.removeEventListener("mousedown", h); } }), 0);
+}
+addEventListener("resize", zsClose); addEventListener("scroll", e => { if (!e.target.closest?.(".zs-menu")) zsClose(); }, true);
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.tagName === "SELECT") zoSelect(n); else n.querySelectorAll?.("select").forEach(zoSelect); } }).observe(document.documentElement, { childList: true, subtree: true });
+document.querySelectorAll("select").forEach(zoSelect);
 
 /* ---------- state ---------- */
 let chatId = "", stream = 0, busy = false, nav = "new", chatList = [], status = {}, mode = "Auto";
@@ -1247,7 +1381,7 @@ function addUser(text, att) {
   thread().appendChild(d); scrollEnd(); return d;
 }
 function aiBox() { const d = document.createElement("div"); d.className = "msg-ai-wrap"; d.innerHTML = '<div class="msg-ai"></div><div class="msg-actions"><button title="Copy" data-copytext>' + icon("copy") + '</button><button title="Try again" aria-label="Try again" data-retry>' + icon("refresh") + '</button>' + (voiceCanSpeak() ? '<button title="Read aloud" aria-label="Read aloud" data-speak>' + icon("speaker") + '</button>' : '') + '</div>'; const sp = d.querySelector("[data-speak]"); if (sp) sp.onclick = () => voiceSpeaking(d) ? voiceSpeakStop() : voiceSpeak(d._text || "", d); const rb = d.querySelector("[data-retry]"); if (rb) rb.onclick = () => retryMessage(d); thread().appendChild(d); return d; }
-function setAi(d, text) { d._text = text; d.querySelector(".msg-ai").innerHTML = md(text); d.querySelector("[data-copytext]").onclick = () => { navigator.clipboard?.writeText(text); toast("Copied"); }; previewBar(d, text); scrollEnd(); }
+function setAi(d, text) { d._text = text; d.querySelector(".msg-ai").innerHTML = md(text); (d._open || []).forEach(k => d.querySelector(`.code-block[data-ci="${k}"]`)?.classList.remove("fold")); d.querySelector("[data-copytext]").onclick = () => { navigator.clipboard?.writeText(text); toast("Copied"); }; previewBar(d, text); scrollEnd(); }
 function addError(t) { const d = document.createElement("div"); d.className = "msg-error"; d.innerHTML = `<div>${esc(t)}</div><div><button class="btn retry-btn" data-retry>${icon("refresh")} Try again</button></div>`; const rb = d.querySelector("[data-retry]"); if (rb) rb.onclick = () => retryMessage(d); thread().appendChild(d); scrollEnd(); }
 
 /* a group of tool runs: one collapsed line, teal while working */
@@ -1468,6 +1602,7 @@ function askQuestion(ev) {
   voiceAnnounce("Zohara Agent is asking you a question: " + String(questions[0].question).slice(0, 200));
   d.focus({ preventScroll: true });
 }
+document.addEventListener("click", e => { const f = e.target.closest("[data-fold]"); if (f) { const cb = f.closest(".code-block"), w = f.closest(".msg-ai-wrap"), k = cb.dataset.ci; cb.classList.toggle("fold"); if (w) { const o = new Set(w._open || []); cb.classList.contains("fold") ? o.delete(k) : o.add(k); w._open = [...o]; } return; } });
 document.addEventListener("click", e => { const b = e.target.closest("[data-copy]"); if (b) { navigator.clipboard?.writeText(b.closest(".code-block").querySelector("pre").textContent); toast("Copied"); } });
 
 /* ---------- the sidebar lists ---------- */
@@ -1519,6 +1654,12 @@ Object.assign(P, {
   aLink: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
   aX: '<path d="M6 6l12 12M18 6L6 18"/>',
 });
+Object.assign(P, {
+  chevR: '<path d="M9 6l6 6-6 6"/>', chevD: '<path d="M6 9l6 6 6-6"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
+  desk: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', tab: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>', phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+});
+const VTICK = '<span class="vtick" title="Verified: published by the company that runs it"><svg viewBox="0 0 24 24"><path fill="#4C9AFF" d="M12 1.5l2.6 1.9 3.2-.1 1 3 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3-3.2-.1L12 22.5l-2.6-1.9-3.2.1-1-3-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3 3.2.1z"/><path d="M7.8 12.2l2.8 2.8 5.6-5.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
 const A_LIM = { img: 4, txt: 6, each: 200 * 1024, total: 400 * 1024, side: 1600, thumbSide: 160, thumbChars: 20000, imgBytes: 3 * 1024 * 1024, imgTotal: 9 * 1024 * 1024, imgFile: 40 * 1024 * 1024, pdfFile: 30 * 1024 * 1024, zipFile: 25 * 1024 * 1024, zipEntries: 200, zipTotal: 2 * 1024 * 1024, zipEntry: 100 * 1024, links: 5 };
 const A_CDN = {
   pdf: { src: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", sri: "sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==" },
@@ -3301,49 +3442,194 @@ async function pageApps(b) {
     const dlg = sheet("Paste a config", w, [btn("Cancel", "", () => dlg.close()), go]); t.focus(); });
   const acts = document.createElement("div"); acts.className = "acts"; acts.append(browse, add, paste);
   b.appendChild(head("MCP servers Zohara Agent can use"));
-  const rows = r.servers.map(s => {
-    const c = document.createElement("div"); c.className = "acts";
-    const sw = document.createElement("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = s.enabled; sw.setAttribute("aria-label", "Enable " + s.name);
-    sw.onchange = async () => { try { await op("mcp_toggle", { name: s.name, enabled: sw.checked }); toast(s.name + (sw.checked ? " on" : " off")); } catch (e) { sw.checked = !sw.checked; toast(e.message); } };
-    const rm = btn("Remove", "danger", () => confirmBox("Remove " + s.name + "?", "Zohara Agent stops using this server. Its saved token is deleted.", "Remove", async () => { try { await op("mcp_remove", { name: s.name }); redo(); } catch (e) { toast(e.message); } }));
-    if (s.address_changed) {
-      const ac = btn("Use the new address", "", async () => { try { toast((await op("connector_accept_change", { name: s.name })).message); redo(); } catch (e) { toast(e.message); } });
-      c.prepend(ac);
-    }
-    c.append(sw, rm);
-    const r0 = row(s.name, (s.address || s.command || "") + (!s.address && s.command ? " · runs on the desktop" : "") + (s.address_changed ? " · Address changed: the directory now lists " + s.address_changed + ". It is held until you decide." : ""), c);
-    const remote = /^https?:\/\//i.test(s.command || s.address || "");
-    if (s.enabled && remote) connCheck(s.name, r0, c, redo);
-    return r0;
-  });
+  const rows = r.servers.map(s => connRow(s, b, redo));
   b.appendChild(cardOf(...rows, row(rows.length ? "Add more" : "No servers yet", "Add a server by its web address, or paste a config.", acts)));
   b.insertAdjacentHTML("beforeend", '<div class="note">Servers that run a program on your computer (command or stdio) can only be added and run on the desktop. Remote servers sync from your desktop when you are signed in there. <a href="#" id="toSync2">Open Desktop sync</a></div>');
   $("toSync2").onclick = e => { e.preventDefault(); settingsPage("sync"); };
 }
-/* ---------- Connected apps: each server's state (connected / needs a sign-in / error), its sign-in from the web, and what each of
-   its tools may do (allow: never asks; ask: always asks; never: refused; default: the permission mode). The sign-in page sends the
-   person back to /api/mcp/oauth/callback on this server, which keeps the tokens for their account only. */
-async function connCheck(name, rowEl, acts, redo) {
-  const st = document.createElement("span"); st.className = "conn-st"; st.textContent = "Checking…"; rowEl.querySelector(".pc-meta2")?.after(st);
-  let r; try { r = await op("mcp_check", { name }); } catch (e) { st.textContent = "Could not check: " + e.message; st.classList.add("bad"); return; }
-  const mk = (t, cls, fn) => { const x = btn(t, cls, fn); acts.prepend(x); return x; };
-  if (r.status === "connected") {
-    st.textContent = "Connected · " + r.tools.length + (r.tools.length === 1 ? " tool" : " tools"); st.classList.add("ok");
-    if (r.signed_in) mk("Sign out", "", () => confirmBox("Sign out of " + name + "?", "Zohara Agent forgets this sign-in. You can sign in again any time.", "Sign out", async () => { try { toast((await op("mcp_signout", { name })).message); redo(); } catch (e) { toast(e.message); } }));
-    mk("Tools", "", () => connTools(name, r.tools));
-  } else if (r.status === "sign_in") {
-    st.textContent = "Needs you to sign in"; st.classList.add("bad");
-    if (r.can_sign_in) mk(r.signed_in ? "Reconnect" : "Sign in", "primary", () => connSignIn(name, redo));
-  } else {
-    st.textContent = "Not working: " + (r.message || "unknown error"); st.classList.add("bad");
-    mk("Retry", "", redo);
-    if (r.signed_in) mk("Reconnect", "", () => connSignIn(name, redo));
+/* ---------- Connected apps, like Claude's connectors: each connector has a row (its picture, a blue tick when it comes from the
+   company that runs it, its state) and a page of its own: Overview (state, how it signs in, Reload, Sign in or Reconnect, Sign-in
+   options, Sign out, on/off, Remove) and Permissions (each tool: Auto, Always allow, Needs approval or Blocked, grouped into tools
+   that only read and tools that change things). A sign-in page sends the person back to /api/mcp/oauth/callback on this server,
+   which keeps the tokens for their account only. Pictures come from this server (it fetches them), never from the connector's site. */
+const CONN_ICONS = "zo-conn-icons";
+const connIconGet = n => { try { return JSON.parse(localStorage.getItem(CONN_ICONS) || "{}")[n] || ""; } catch { return ""; } };
+const connIconSet = (n, v) => { try { const m = JSON.parse(localStorage.getItem(CONN_ICONS) || "{}"); if (v) m[n] = v; else delete m[n]; localStorage.setItem(CONN_ICONS, JSON.stringify(m)); } catch {} };
+function connTile(name, src, big) {
+  const d = document.createElement("div"); d.className = "cn-ic" + (big ? " big" : "");
+  if (src && /^data:image\/(png|jpeg|webp|gif|x-icon);base64,/.test(src)) { const i = document.createElement("img"); i.alt = ""; i.src = src; i.onerror = () => { d.textContent = (name[0] || "?").toUpperCase(); }; d.appendChild(i); }
+  else d.textContent = (String(name).replace(/[^A-Za-z0-9]/g, "")[0] || "?").toUpperCase();
+  return d;
+}
+const connAddr = s => s.command || s.address || "";
+const CONN_AUTH = { oauth: "Signed in with OAuth", token: "Access token", header: "Key in a header", none: "No sign-in" };
+function connPill(st) { const p = document.createElement("span"); p.className = "cn-pill busy"; p.innerHTML = "<i></i><span>Checking…</span>"; st && connPillSet(p, st); return p; }
+function connPillSet(p, r) {
+  const t = p.querySelector("span");
+  if (r.status === "connected") { p.className = "cn-pill ok"; t.textContent = "Connected · " + r.tools.length + (r.tools.length === 1 ? " tool" : " tools"); }
+  else if (r.status === "sign_in") { p.className = "cn-pill bad"; t.textContent = "Needs you to sign in"; }
+  else if (r.status === "off") { p.className = "cn-pill"; t.textContent = "Off"; }
+  else if (r.status === "desktop") { p.className = "cn-pill"; t.textContent = "Runs on the desktop"; }
+  else { p.className = "cn-pill bad"; t.textContent = "Not working"; p.title = r.message || ""; }
+}
+function connRow(s, b, redo) {
+  const r0 = document.createElement("div"); r0.className = "settings-row cn-click"; r0.tabIndex = 0; r0.setAttribute("role", "button");
+  const remote = /^https?:\/\//i.test(connAddr(s));
+  const tile = connTile(s.name, connIconGet(s.name));
+  const col = document.createElement("div"); col.className = "col";
+  const nm = document.createElement("div"); nm.className = "pc-name2"; nm.textContent = s.name; if (s.verified) nm.insertAdjacentHTML("beforeend", VTICK);
+  const sub = document.createElement("div"); sub.className = "pc-meta2"; sub.textContent = (s.publisher ? s.publisher + " · " : "") + (remote ? connAddr(s).replace(/^https:\/\//, "") : "Runs on the desktop") + (s.address_changed ? " · Address changed, held until you decide" : "");
+  col.append(nm, sub);
+  const pill = connPill(!s.enabled ? { status: "off" } : !remote ? { status: "desktop" } : null);
+  const arrow = document.createElement("span"); arrow.innerHTML = icon("chevR"); arrow.style.cssText = "color:var(--dim);display:flex;width:18px";
+  const wrap = document.createElement("div"); wrap.className = "cn-row"; wrap.style.flex = "1"; wrap.style.minWidth = "0"; wrap.append(tile, col);
+  r0.append(wrap, pill, arrow);
+  const open = () => connPage(b, s, redo);
+  r0.onclick = open; r0.onkeydown = e => { if (e.key === "Enter") open(); };
+  if (s.enabled && remote) op("mcp_check", { name: s.name }).then(r => { connPillSet(pill, r); if (r.icon !== undefined) { connIconSet(s.name, r.icon || ""); tile.replaceWith(connTile(s.name, r.icon)); } }).catch(e => connPillSet(pill, { status: "error", message: e.message }));
+  return r0;
+}
+async function connPage(b, s, back) {
+  b.innerHTML = "";
+  const remote = /^https?:\/\//i.test(connAddr(s));
+  const bk = btn("‹ Connectors", "", back); bk.style.marginBottom = "6px"; b.appendChild(bk);
+  const hd = document.createElement("div"); hd.className = "cn-head";
+  const tile = connTile(s.name, connIconGet(s.name), true);
+  const hc = document.createElement("div"); hc.style.minWidth = "0";
+  const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = s.name; if (s.verified) nm.insertAdjacentHTML("beforeend", VTICK);
+  const ad = document.createElement("div"); ad.className = "ad"; ad.textContent = (s.publisher ? (s.verified ? "Verified · " : "") + s.publisher + " · " : "") + (connAddr(s) || "");
+  hc.append(nm, ad); hd.append(tile, hc); b.appendChild(hd);
+
+  /* Overview */
+  b.appendChild(head("Overview"));
+  const ov = document.createElement("div"); ov.className = "settings-card";
+  const stRow = row("Status", "", null); const pill = connPill(!s.enabled ? { status: "off" } : !remote ? { status: "desktop" } : null); stRow.appendChild(pill);
+  const msg = document.createElement("div"); msg.className = "pc-meta2"; msg.style.display = "none"; stRow.querySelector(".col").appendChild(msg);
+  const auRow = row("Sign-in", CONN_AUTH[s.auth] || "", null);
+  const sw = document.createElement("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = s.enabled; sw.setAttribute("aria-label", "Use " + s.name);
+  sw.onchange = async () => { try { await op("mcp_toggle", { name: s.name, enabled: sw.checked }); s.enabled = sw.checked; toast(s.name + (sw.checked ? " on" : " off")); load(); } catch (e) { sw.checked = !sw.checked; toast(e.message); } };
+  const onRow = row("Use this connector", "When it is off, chats do not see its tools.", sw);
+  const acts = document.createElement("div"); acts.className = "acts"; acts.style.padding = "12px 14px";
+  ov.append(stRow, auRow, onRow, acts); b.appendChild(ov);
+
+  /* Permissions */
+  const permHead = head("Permissions"); b.appendChild(permHead);
+  const permHint = document.createElement("div"); permHint.className = "note"; permHint.style.marginTop = "0";
+  permHint.textContent = "Choose what each tool may do. Auto follows your permission mode: tools that only read run on their own, the others ask first.";
+  const perms = document.createElement("div"); perms.className = "settings-card"; perms.innerHTML = skel(3);
+  b.append(permHint, perms);
+
+  const danger = document.createElement("div"); danger.className = "acts"; danger.style.margin = "18px 0";
+  if (s.address_changed) danger.appendChild(btn("Use the new address", "", async () => { try { toast((await op("connector_accept_change", { name: s.name })).message); back(); } catch (e) { toast(e.message); } }));
+  danger.appendChild(btn("Remove connector", "danger", () => confirmBox("Remove " + s.name + "?", "Zohara Agent stops using this connector. Its saved sign-in and your tool choices are deleted.", "Remove", async () => { try { await op("mcp_remove", { name: s.name }); connIconSet(s.name, ""); back(); } catch (e) { toast(e.message); } })));
+  b.appendChild(danger);
+
+  async function load() {
+    acts.innerHTML = ""; msg.style.display = "none";
+    if (!s.enabled || !remote) {
+      connPillSet(pill, { status: !s.enabled ? "off" : "desktop" });
+      perms.innerHTML = `<div class="settings-row"><div class="col"><div class="pc-meta2">${!s.enabled ? "Turn the connector on to see its tools." : "This connector runs a program on your computer, so its tools are managed in the desktop app."}</div></div></div>`;
+      if (remote) acts.appendChild(btn("Sign-in options…", "", () => connAuth(s, load)));
+      return;
+    }
+    pill.className = "cn-pill busy"; pill.querySelector("span").textContent = "Checking…";
+    let r; try { r = await op("mcp_check", { name: s.name }); } catch (e) { r = { status: "error", message: e.message }; }
+    connPillSet(pill, r);
+    if (r.icon !== undefined) { connIconSet(s.name, r.icon || ""); const t2 = connTile(s.name, r.icon, true); hd.querySelector(".cn-ic").replaceWith(t2); }
+    if (r.auth) { s.auth = r.auth.kind; auRow.querySelector(".pc-meta2").textContent = CONN_AUTH[r.auth.kind] + (r.auth.kind === "header" && r.auth.headers.length ? " (" + r.auth.headers.join(", ") + ")" : ""); }
+    if (r.status !== "connected" && r.message) { msg.style.display = ""; msg.textContent = r.message; msg.style.color = "var(--danger)"; }
+    acts.appendChild(btn("Reload", "", load));
+    if (r.status === "sign_in") acts.appendChild(btn(r.signed_in ? "Reconnect" : "Sign in", "primary", () => connSignIn(s.name, load)));
+    else if (s.auth === "oauth") acts.appendChild(btn("Reconnect", "", () => connSignIn(s.name, load)));
+    acts.appendChild(btn("Sign-in options…", "", () => connAuth(s, load)));
+    if (r.signed_in || s.auth === "header") acts.appendChild(btn("Sign out", "", () => confirmBox("Sign out of " + s.name + "?", "Zohara Agent forgets this sign-in and key. You can sign in again any time.", "Sign out", async () => { try { await op("mcp_set_auth", { name: s.name, kind: "none" }); toast("Signed out of " + s.name); load(); } catch (e) { toast(e.message); } })));
+    connPerms(perms, s.name, r);
   }
+  load();
+}
+const CONN_PERMS = [["default", "Auto", ""], ["allow", "Always allow", "al"], ["ask", "Needs approval", "as"], ["never", "Blocked", "bl"]];
+function connSeg(value, onPick) {
+  const g = document.createElement("div"); g.className = "cn-seg"; g.setAttribute("role", "radiogroup");
+  CONN_PERMS.forEach(([v, l, c]) => { const x = document.createElement("button"); x.type = "button"; x.textContent = l; x.dataset.v = v; x.className = (v === value ? "on " : "") + c; x.setAttribute("role", "radio"); x.setAttribute("aria-checked", v === value); x.onclick = () => onPick(v); g.appendChild(x); });
+  g.set = v => g.querySelectorAll("button").forEach(x => { x.classList.toggle("on", x.dataset.v === v); x.setAttribute("aria-checked", x.dataset.v === v); });
+  return g;
+}
+function connPerms(box, name, r) {
+  box.innerHTML = "";
+  if (r.status !== "connected") { box.innerHTML = `<div class="settings-row"><div class="col"><div class="pc-meta2">${r.status === "sign_in" ? "Sign in to see this connector's tools." : "The tools show here once the connector answers."}</div></div></div>`; return; }
+  if (!r.tools.length) { box.innerHTML = '<div class="settings-row"><div class="col"><div class="pc-meta2">This connector has no tools.</div></div></div>'; return; }
+  const pretty = n => n.replace(/[_-]+/g, " ").replace(/^\w/, c => c.toUpperCase());
+  const groups = [["Tools that only read", r.tools.filter(t => t.read_only)], ["Tools that can change things", r.tools.filter(t => !t.read_only)]];
+  for (const [title, list] of groups) {
+    if (!list.length) continue;
+    const gh = document.createElement("div"); gh.className = "cn-gh"; gh.innerHTML = `<span></span>`; gh.querySelector("span").textContent = title + " · " + list.length;
+    const all = document.createElement("select"); all.setAttribute("aria-label", "Set all " + title.toLowerCase()); all.style.width = "170px";
+    all.appendChild(new Option("Set all to…", "", true, true)); CONN_PERMS.forEach(([v, l]) => all.appendChild(new Option(l, v)));
+    gh.appendChild(all); box.appendChild(gh);
+    const segs = [];
+    for (const t of list) {
+      const it = document.createElement("div"); it.className = "cn-tool";
+      const col = document.createElement("div"); col.className = "col";
+      const tn = document.createElement("div"); tn.className = "tn"; tn.textContent = pretty(t.name); tn.title = t.name;
+      const td = document.createElement("div"); td.className = "td"; td.textContent = t.description || ""; td.title = t.description || "";
+      col.append(tn, td);
+      const seg = connSeg(t.permission || "default", async v => { const was = t.permission || "default"; seg.set(v); try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; } catch (e) { seg.set(was); toast(e.message); } });
+      segs.push([t, seg]); it.append(col, seg); box.appendChild(it);
+    }
+    all.onchange = async () => { const v = all.value; if (!v) return; for (const [t, seg] of segs) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; seg.set(v); } catch {} } all.value = ""; toast(title + ": " + CONN_PERMS.find(p => p[0] === v)[1]); };
+  }
+}
+/* how a connector signs in: OAuth (its sign-in page; with your own app's client id where the server does not register apps by
+   itself, as GitHub), an access token, a key in a header of your choice, or nothing */
+function connAuth(s, done, why) {
+  const cb = location.origin + "/api/mcp/oauth/callback";
+  const w = document.createElement("div");
+  if (why) { const e = document.createElement("div"); e.className = "msg-error"; e.style.marginBottom = "8px"; e.textContent = why; w.appendChild(e); }
+  const kinds = [
+    ["oauth", "Sign in with OAuth", "Opens the service's own sign-in page. Best when the service offers it."],
+    ["token", "Access token", "Paste a token the service gave you (a personal access token). It is sent as Bearer."],
+    ["header", "API key in a header", "For services that want a key in a header such as X-API-Key."],
+    ["none", "No sign-in", "For public connectors. Forgets any saved token or key."],
+  ];
+  let kind = s.auth && s.auth !== "none" ? s.auth : "oauth";
+  const opts = kinds.map(([k, h, d]) => { const o = document.createElement("div"); o.className = "auth-opt"; o.tabIndex = 0; o.innerHTML = `<span class="rd"></span><div class="c"><div class="h"></div><div class="d"></div></div>`; o.querySelector(".h").textContent = h; o.querySelector(".d").textContent = d; o.onclick = () => setKind(k); o.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setKind(k); } }; o.dataset.k = k; w.appendChild(o); return o; });
+  const more = document.createElement("div"); more.className = "auth-more"; w.appendChild(more);
+  const status = document.createElement("div"); status.className = "field-hint"; w.appendChild(status);
+  const field = (label, type, ph) => { const l = document.createElement("div"); l.className = "field-label"; l.textContent = label; const i = document.createElement("input"); i.className = "field-input"; i.type = type; i.placeholder = ph || ""; i.autocomplete = "off"; i.spellcheck = false; more.append(l, i); return i; };
+  let f = {};
+  function setKind(k) {
+    kind = k; opts.forEach(o => o.classList.toggle("on", o.dataset.k === k)); more.innerHTML = ""; f = {}; status.textContent = ""; status.className = "field-hint";
+    if (k === "oauth") {
+      const h = document.createElement("div"); h.className = "field-hint"; h.textContent = "Most connectors need nothing here. If the service does not register apps by itself (GitHub, for one), make an OAuth app there with this callback address, then enter its client id and secret:"; more.appendChild(h);
+      const cbx = document.createElement("div"); cbx.className = "inline"; const ci = document.createElement("input"); ci.className = "field-input"; ci.readOnly = true; ci.value = cb; const cp = btn("Copy", "", () => { navigator.clipboard?.writeText(cb); toast("Copied"); }); cbx.append(ci, cp); more.appendChild(cbx);
+      f.id = field("Client id (optional)", "text", ""); f.secret = field("Client secret (optional)", "password", "");
+    } else if (k === "token") f.value = field("Token", "password", "Paste the token");
+    else if (k === "header") { f.header = field("Header name", "text", "X-API-Key"); f.value = field("Key", "password", "Paste the key"); }
+  }
+  setKind(kind);
+  const go = btn("Save", "primary", async () => {
+    go.disabled = true; status.className = "field-hint"; status.textContent = "Saving…";
+    try {
+      const a = { name: s.name, kind };
+      if (kind === "token") a.value = f.value.value; if (kind === "header") { a.header = f.header.value.trim(); a.value = f.value.value; }
+      if (kind === "oauth") { a.client_id = f.id.value.trim(); a.client_secret = f.secret.value; }
+      const r = await op("mcp_set_auth", a);
+      sh.close();
+      if (kind === "oauth") connSignIn(s.name, done); else { toast(r.status === "connected" ? "Connected to " + s.name : "Saved. " + (r.message || "")); done(); }
+    } catch (e) { status.className = "field-hint bad"; status.textContent = e.message; go.disabled = false; }
+  });
+  const sh = sheet("How " + s.name + " signs in", w, [btn("Cancel", "", () => sh.close()), go]);
 }
 async function connSignIn(name, redo) {
   /* the tab is opened in the click, so no pop-up blocker stops it; it gets its address once the server has made the sign-in page */
   const w = window.open("about:blank", "_blank");
-  let r; try { r = await op("mcp_signin_start", { name }); } catch (e) { if (w) w.close(); toast(e.message); return; }
+  let r; try { r = await op("mcp_signin_start", { name }); } catch (e) {
+    if (w) w.close();
+    /* a service that does not register apps by itself (GitHub): offer the other ways in */
+    if (/register apps by itself|client id/i.test(e.message)) { const list = await op("mcp_list").catch(() => ({ servers: [] })); const s = (list.servers || []).find(x => x.name === name) || { name }; connAuth(s, redo, "This service needs its own OAuth app for Zohara Agent, or a personal access token."); }
+    else toast(e.message);
+    return;
+  }
   let url = ""; try { const u = new URL(r.url); if (u.protocol === "https:") url = u.href; } catch {}
   if (!url) { if (w) w.close(); toast("The server gave no sign-in page."); return; }
   if (w) { w.opener = null; w.location.href = url; } else window.open(url, "_blank", "noopener");
@@ -3353,26 +3639,6 @@ async function connSignIn(name, redo) {
     if (Date.now() > until || nav !== "settings") return clearInterval(t);
     try { const c = await op("mcp_check", { name }); if (c.status === "connected") { clearInterval(t); toast("Signed in to " + name); redo(); } } catch {}
   }, 4000);
-}
-function connTools(name, tools) {
-  const w = document.createElement("div");
-  const hint = document.createElement("div"); hint.className = "field-hint"; hint.textContent = "Default follows your permission mode: tools that only read run in Auto, the others ask first. Allow never asks, Ask always asks (except in Bypass), Never turns the tool off."; w.appendChild(hint);
-  const groups = [["Read-only tools", tools.filter(t => t.read_only)], ["Tools that can change things", tools.filter(t => !t.read_only)]];
-  for (const [title, list] of groups) {
-    if (!list.length) continue;
-    const h = document.createElement("div"); h.className = "field-label"; h.style.marginTop = "14px"; h.textContent = title; w.appendChild(h);
-    for (const t of list) {
-      const sel = document.createElement("select"); sel.style.width = "130px";
-      [["default", "Default"], ["allow", "Allow"], ["ask", "Ask first"], ["never", "Never"]].forEach(([v, l]) => sel.appendChild(new Option(l, v, false, (t.permission || "default") === v)));
-      sel.onchange = async () => { const was = t.permission; try { await op("mcp_tool_perm", { name, tool: t.name, perm: sel.value }); t.permission = sel.value; } catch (e) { sel.value = was || "default"; toast(e.message); } };
-      const r = row(t.name, t.description || "", sel); w.appendChild(r);
-    }
-  }
-  const all = document.createElement("div"); all.className = "acts"; all.style.marginTop = "14px";
-  const setAll = v => async () => { for (const t of tools) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; } catch {} } sh.close(); connTools(name, tools); };
-  all.append(btn("All to default", "", setAll("default")), btn("Allow all read-only", "", async () => { for (const t of tools.filter(x => x.read_only)) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: "allow" }); t.permission = "allow"; } catch {} } sh.close(); connTools(name, tools); }));
-  w.appendChild(all);
-  const sh = sheet(name + " tools", w, [btn("Done", "primary", () => sh.close())]);
 }
 /* ---------- Import (docs/MIGRATE.md): MCP servers and instructions from Claude Code, Claude Desktop, Codex, Gemini, Cursor, VS Code, Zed ----------
    Three ways in: files the person pastes or uploads (read by the server, never stored), "From my computer" through the desktop link (the
@@ -3510,8 +3776,8 @@ function connectorsBrowse(onChange) {
   const card = (e) => {
     const c = document.createElement("div"); c.className = "settings-row";
     const col = document.createElement("div"); col.className = "col";
-    const t = document.createElement("div"); t.className = "pc-name2"; t.textContent = e.title;
-    const m = document.createElement("div"); m.className = "pc-meta2"; m.textContent = e.publisher + " · " + e.trust;
+    const t = document.createElement("div"); t.className = "pc-name2"; t.textContent = e.title; if (e.verified) t.insertAdjacentHTML("beforeend", VTICK);
+    const m = document.createElement("div"); m.className = "pc-meta2"; m.textContent = (e.verified ? "Verified · " : "") + e.publisher + " · " + e.trust;
     const d = document.createElement("div"); d.className = "pc-meta2"; d.textContent = e.description;
     col.append(t, m, d); c.appendChild(col);
     const isAdded = added.has(e.id);

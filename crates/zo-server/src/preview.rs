@@ -36,7 +36,7 @@ media-src 'self' data: blob: https:; \
 connect-src 'self' https: wss:; \
 frame-src https: blob:; child-src https: blob:; \
 worker-src 'self' blob:; manifest-src 'self'; \
-object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 /// The second origin, from `ZO_PREVIEW_ORIGIN` (https, no path), read once.
 pub fn preview_origin() -> Option<&'static str> {
@@ -123,7 +123,7 @@ pub fn serve(app: &App, req: Request, path: &str) {
             .with_header(header("Content-Type", "text/html; charset=utf-8"))
             .with_header(header("Cache-Control", "no-cache"))
             .with_header(header("Content-Security-Policy", PREVIEW_CSP))
-            .with_header(header("X-Frame-Options", "DENY"))
+            .with_header(header("X-Frame-Options", "SAMEORIGIN"))
             .with_header(header("Cross-Origin-Opener-Policy", "same-origin"))
             .with_header(header("Cross-Origin-Embedder-Policy", "require-corp"))
             .with_header(header("Cross-Origin-Resource-Policy", "same-origin"))
@@ -218,6 +218,6 @@ mod tests {
         assert!(serves("/preview") && serves("/preview/vivari/assets/kernel-worker-x.js") && serves("/vendor/npm-pack.bin") && !serves("/previews") && !serves("/api/op"));
         assert_eq!(content_type(Path::new("npm-pack.bin")), "application/octet-stream");
         assert_eq!(content_type(Path::new("sqlite3.wasm")), "application/wasm");
-        assert!(PREVIEW_CSP.contains("frame-ancestors 'none'") && PREVIEW_CSP.contains("object-src 'none'"));
+        assert!(PREVIEW_CSP.contains("frame-ancestors 'self'") && PREVIEW_CSP.contains("object-src 'none'"));
     }
 }

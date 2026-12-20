@@ -43,6 +43,7 @@ iframe#frame{border:0;width:100%;height:100%;display:block;background:#fff}
 #logs .bar{display:flex;align-items:center;gap:8px;padding:4px 10px;color:var(--dim);font-size:12px;border-bottom:1px solid var(--line)}
 #log{flex:1;margin:0;padding:8px 12px;overflow:auto;font:12px/1.45 ui-monospace,"JetBrains Mono","Fira Code",monospace;white-space:pre-wrap;word-break:break-word}
 #log .err{color:var(--danger)}#log .note{color:var(--accent)}
+.embed .brand,.embed #title{display:none}.embed header{padding:6px 10px}
 @media(max-width:640px){#title{max-width:40vw}header{gap:6px}button,a.btn{padding:6px 9px}}
 </style>
 </head>
@@ -67,6 +68,8 @@ const PREVIEW_ORIGIN = "__PREVIEW_ORIGIN__";   // the separate origin that shows
 const INSTALLED = __VIVARI_INSTALLED__;        // are vivari's files on this server?
 const KEY = "zo-preview-project";   // the chat page writes { id, title, files: { "path": "text" }, at } here
 const $ = id => document.getElementById(id);
+const EMBED = new URLSearchParams(location.search).has("embed");   // shown in the side panel of the chat page
+if (EMBED) document.documentElement.classList.add("embed");
 try { const t = localStorage.getItem("zo-theme") || "system"; document.documentElement.dataset.theme = (t === "light" || (t === "system" && matchMedia("(prefers-color-scheme: light)").matches)) ? "light" : "dark"; } catch {}
 
 /* ---------- small helpers ---------- */
@@ -154,8 +157,8 @@ let wc = null, bootErr = null, running = null, installedFor = "", runId = 0;
 async function boot() {
   if (wc || bootErr) return wc;
   if (!INSTALLED) { bootErr = "The live preview is not installed on this server yet (its runtime files are missing)."; return null; }
-  if (!PREVIEW_ORIGIN) { bootErr = "The live preview has no preview address on this server yet (ZO_PREVIEW_ORIGIN is not set)."; return null; }
-  if (!self.crossOriginIsolated) { bootErr = "This browser did not isolate the page (cross-origin isolation is off), so the sandbox cannot start."; return null; }
+  if (!PREVIEW_ORIGIN) { bootErr = "npm projects (React, Vite, Next.js) are not switched on for this server yet: the owner adds a second web address for previews (docs/PREVIEW.md)."; return null; }
+  if (!self.crossOriginIsolated) { bootErr = EMBED ? "npm projects (React, Vite, Next.js) run in their own tab: press Open in a new tab." : "This browser did not isolate the page, so npm projects cannot start here. Chrome or Edge on a computer works best."; return null; }
   try {
     status("Starting the sandbox", "busy");
     const { Vivari } = await import("/preview/vivari/index.js");
@@ -212,9 +215,11 @@ async function run(project) {
   $("frame").removeAttribute("src"); $("frame").removeAttribute("srcdoc"); $("frame").removeAttribute("sandbox");
   if (!await boot()) {
     if (!pkg && html) return staticFallback(files, html);
-    log(bootErr, "err");
-    screen("The live preview cannot start here", bootErr + " Projects with package.json (React, Vite, Next.js) need the sandbox; a plain HTML site can still be shown. Chrome or Edge on a computer works best.");
-    status("Not supported", "bad"); return;
+    log(bootErr, "note");
+    screen(EMBED && PREVIEW_ORIGIN ? "This project runs in its own tab" : "This project needs the full sandbox", bootErr);
+    $("empty").querySelector(".own")?.remove();
+    if (EMBED && PREVIEW_ORIGIN) { const b = document.createElement("button"); b.className = "primary own"; b.textContent = "Open in a new tab"; b.onclick = () => window.open("/preview", "zo-preview"); $("empty").appendChild(b); }
+    status("Needs its own tab", ""); return;
   }
   if (id !== runId) return;
   await stopRunning();
@@ -262,7 +267,7 @@ function staticFallback(files, entry) {
   f.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock");
   f.srcdoc = doc;
   hideScreen(); status("Simple preview", "ok");
-  log("The sandbox is not available here (" + bootErr + "). Showing " + entry + " directly; links to other pages and JavaScript modules may not work.", "note");
+  log("Showing " + entry + " directly (simple preview). Links to other pages and JavaScript modules may not work.", "note");
 }
 
 $("restart").onclick = () => { const p = readProject(); if (p) { installedFor = ""; run(p); } };

@@ -140,6 +140,21 @@ pub fn publisher_of(id: &str) -> String {
     ns.split('.').rev().collect::<Vec<_>>().join(".")
 }
 
+/// A connector counts as verified (the blue tick) when its registry id is a company's own domain, which the official registry checks
+/// before it accepts a reverse-DNS name (`com.notion/…` can only be published by whoever controls notion.com), and every address it
+/// gives runs on that domain (`https://mcp.notion.com/mcp`). Ids under a GitHub account (`io.github.someone/…`) are people or
+/// projects, never shown as verified.
+pub fn is_verified(id: &str, urls: &[&str]) -> bool {
+    let publisher = publisher_of(id);
+    if publisher.is_empty() || publisher.contains('/') || !publisher.contains('.') || urls.is_empty() {
+        return false;
+    }
+    urls.iter().all(|u| {
+        let host = u.strip_prefix("https://").unwrap_or("").split(['/', '?', '#', ':']).next().unwrap_or("").to_ascii_lowercase();
+        !host.is_empty() && (host == publisher || host.ends_with(&format!(".{publisher}")))
+    })
+}
+
 fn https_url(u: &str, max: usize) -> Option<String> {
     let u = u.trim();
     if u.len() > max || u.contains('{') || crate::tools::web::public_https_url(u).is_err() {
@@ -355,6 +370,7 @@ impl Entry {
             "publisher": self.publisher,
             "category": self.category,
             "featured": self.featured,
+            "verified": is_verified(&self.id, &self.remotes.iter().map(|r| r.url.as_str()).collect::<Vec<_>>()),
             "trust": if self.featured { FEATURED_LABEL } else { NOT_REVIEWED },
             "kind": kind.as_str(),
             "remotes": self.remotes.iter().map(|r| json!({"url": r.url, "headers": r.headers.iter().map(header).collect::<Vec<_>>()})).collect::<Vec<_>>(),

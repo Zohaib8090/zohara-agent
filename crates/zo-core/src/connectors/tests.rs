@@ -669,3 +669,14 @@ fn a_title_that_says_nothing_is_replaced_by_the_organisations_name() {
     assert_eq!(mk("io.github.someone/mcp"), "Someone");
     assert_eq!(mk("com.example/real-name"), "real-name");
 }
+
+#[test]
+fn only_a_companys_own_domain_gets_the_tick() {
+    use super::is_verified;
+    assert!(is_verified("com.notion/mcp", &["https://mcp.notion.com/mcp"]));
+    assert!(is_verified("com.vercel/vercel-mcp", &["https://mcp.vercel.com"]));
+    assert!(!is_verified("com.notion/mcp", &["https://notion.evil.com/mcp"]));
+    assert!(!is_verified("com.notion/mcp", &["https://mcp.notion.com.evil.io/mcp"]));
+    assert!(!is_verified("io.github.someone/notion", &["https://someone.github.io/mcp"]));
+    assert!(!is_verified("com.notion/mcp", &[]));
+}

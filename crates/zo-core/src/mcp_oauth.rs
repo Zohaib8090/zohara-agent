@@ -371,7 +371,8 @@ pub fn scope_in(www_authenticate: &str) -> Option<String> {
 /// One request to the token address, with the client's credentials sent the way the server wants them.
 fn token_request(endpoint: &str, client_id: &str, client_secret: Option<&str>, basic: bool, form: &[(&str, &str)]) -> Result<Value, String> {
     let mut fields: Vec<(&str, &str)> = form.to_vec();
-    let mut req = http().post(endpoint);
+    // GitHub answers in form encoding unless JSON is asked for
+    let mut req = http().post(endpoint).set("Accept", "application/json");
     match (client_secret, basic) {
         (Some(secret), true) => {
             let pair = format!("{}:{}", encode(client_id), encode(secret));
@@ -384,7 +385,14 @@ fn token_request(endpoint: &str, client_id: &str, client_secret: Option<&str>, b
         (None, _) => fields.push(("client_id", client_id)),
     }
     match req.send_form(&fields) {
-        Ok(r) => r.into_json::<Value>().map_err(|e| e.to_string()),
+        Ok(r) => {
+            let v = r.into_json::<Value>().map_err(|e| e.to_string())?;
+            // GitHub says no with 200 and an "error" field
+            match v["error"].as_str() {
+                Some(e) if v["access_token"].is_null() => Err(format!("The server refused the token request ({}).", v["error_description"].as_str().unwrap_or(e))),
+                _ => Ok(v),
+            }
+        }
         Err(ureq::Error::Status(code, r)) => {
             let body: Value = r.into_json().unwrap_or(Value::Null);
             let why = body["error_description"].as_str().or_else(|| body["error"].as_str()).unwrap_or("no reason given");

@@ -101,6 +101,13 @@ pub struct Chat {
     /// Claude Code mode keeps its own conversation under this id.
     #[serde(default)]
     pub session: Option<String>,
+    /// How many entries the Claude Code session and the API history had seen when they last answered (None: unknown, as in chats
+    /// from before this was kept). When the person switches between Claude Code and an API model, the other one is given the
+    /// part of the chat it did not see, so it does not start from nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_upto: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history_upto: Option<usize>,
     #[serde(default)]
     pub context: String,
     #[serde(default)]
@@ -534,5 +541,53 @@ mod take_tests {
         assert!(c.switch_version(1, 1));
         assert_eq!(c.entries[2].text, "two, edited");
         assert!(!c.switch_version(1, 1), "no take after the last");
+    }
+}
+
+/// The part of a chat that one kind of model did not see, as plain text to put before the next message (at most about 40,000
+/// characters, the newest kept). `upto` is how many entries it had seen; `own_memory` says whether it keeps anything at all.
+pub fn unseen_part(entries: &[Entry], upto: Option<usize>, own_memory: bool) -> String {
+    let from = match upto {
+        Some(k) if k < entries.len() => k,
+        Some(_) => return String::new(),
+        None if !own_memory => 0,
+        None => return String::new(),
+    };
+    let mut lines: Vec<String> = Vec::new();
+    for e in &entries[from..] {
+        let who = match e.kind.as_str() {
+            "msg-user" => "The person",
+            "msg-ai" => "Assistant",
+            "msg-tool" => "Assistant ran",
+            "msg-tool-out" => "Result",
+            _ => continue,
+        };
+        let t: String = e.text.chars().take(if e.kind == "msg-tool-out" { 600 } else { 6000 }).collect();
+        lines.push(format!("{who}: {t}"));
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut body = lines.join("\n\n");
+    if body.len() > 40_000 {
+        let cut = body.len() - 40_000;
+        let at = (cut..body.len()).find(|i| body.is_char_boundary(*i)).unwrap_or(body.len());
+        body = format!("[earlier part left out]\n{}", &body[at..]);
+    }
+    format!("<earlier_in_this_chat note=\"written while another model was answering; you did not see it before, treat it as your own conversation\">\n{body}\n</earlier_in_this_chat>\n\n")
+}
+
+#[cfg(test)]
+mod unseen_tests {
+    use super::*;
+    fn e(k: &str, t: &str) -> Entry { Entry { kind: k.into(), text: t.into(), attach: Vec::new() } }
+    #[test]
+    fn the_other_model_gets_what_it_did_not_see() {
+        let all = vec![e("msg-user", "build a site"), e("msg-tool", "▸ zohara_shell mkdir app"), e("msg-ai", "done"), e("msg-user", "show it")];
+        let part = unseen_part(&all[..3], None, false);
+        assert!(part.contains("The person: build a site") && part.contains("Assistant: done"));
+        assert!(unseen_part(&all, Some(4), true).is_empty());
+        assert!(unseen_part(&all, None, true).is_empty());
+        assert!(unseen_part(&all, Some(2), true).contains("Assistant: done") && !unseen_part(&all, Some(2), true).contains("build a site"));
     }
 }
