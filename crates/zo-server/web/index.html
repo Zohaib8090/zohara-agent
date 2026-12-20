@@ -3570,10 +3570,10 @@ function connPerms(box, name, r) {
   for (const [title, list] of groups) {
     if (!list.length) continue;
     const gh = document.createElement("div"); gh.className = "cn-gh"; gh.innerHTML = `<span></span>`; gh.querySelector("span").textContent = title + " · " + list.length;
-    const all = document.createElement("select"); all.setAttribute("aria-label", "Set all " + title.toLowerCase()); all.style.width = "170px";
-    all.appendChild(new Option("Set all to…", "", true, true)); CONN_PERMS.forEach(([v, l]) => all.appendChild(new Option(l, v)));
-    gh.appendChild(all); box.appendChild(gh);
     const segs = [];
+    const all = connSeg("", async v => { all.set(v); for (const [t, seg] of segs) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; seg.set(v); } catch {} } topSeg.set(""); toast(title + ": " + CONN_PERMS.find(p => p[0] === v)[1]); });
+    if (list.every(t => (t.permission || "default") === (list[0].permission || "default"))) all.set(list[0].permission || "default");
+    gh.appendChild(all); box.appendChild(gh);
     for (const t of list) {
       const it = document.createElement("div"); it.className = "cn-tool";
       const col = document.createElement("div"); col.className = "col";
@@ -3583,7 +3583,6 @@ function connPerms(box, name, r) {
       const seg = connSeg(t.permission || "default", async v => { const was = t.permission || "default"; seg.set(v); try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; } catch (e) { seg.set(was); toast(e.message); } });
       segs.push([t, seg]); allSegs.push([t, seg]); it.append(col, seg); box.appendChild(it);
     }
-    all.onchange = async () => { const v = all.value; if (!v) return; for (const [t, seg] of segs) { try { await op("mcp_tool_perm", { name, tool: t.name, perm: v }); t.permission = v; seg.set(v); } catch {} } all.value = ""; toast(title + ": " + CONN_PERMS.find(p => p[0] === v)[1]); };
   }
 }
 /* how a connector signs in: OAuth (its sign-in page; with your own app's client id where the server does not register apps by
