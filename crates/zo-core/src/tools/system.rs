@@ -14,6 +14,28 @@ pub fn shell(cmd: &str, timeout: u64) -> Result<String, String> {
         cancel.load(std::sync::atomic::Ordering::Relaxed) || crate::activity::run_cancelled()
     })
     .map(|o| o.text())
+    .map_err(|e| {
+        if e.starts_with("timed out") {
+            format!("{e}; the command was stopped. For a long job, run it again with a larger timeout (at most 600), or in a terminal (zohara_term_open, then zohara_term_run) and check it later with zohara_term_read. Make it non-interactive (for example npx --yes create-next-app@latest app --yes).")
+        } else {
+            e
+        }
+    })
+}
+
+/// The time limit when the model gives none: installs and builds get the most there is, anything else 120 seconds. On a small
+/// server an `npm install` or `npx create-next-app` takes minutes, and a limit of 120 seconds killed them half way every time.
+pub fn default_timeout(cmd: &str) -> u64 {
+    let c = format!(" {} ", cmd.to_ascii_lowercase().replace(['&', ';', '|', '(', ')', '\n'], " "));
+    const LONG: [&str; 18] = [
+        " npm install ", " npm i ", " npm ci ", " npm create ", " npm init ", " npx ", " pnpm install ", " pnpm i ", " pnpm add ", " pnpm create ",
+        " yarn ", " bun install ", " bun create ", " cargo build ", " cargo install ", " pip install ", " git clone ", " docker build ",
+    ];
+    if LONG.iter().any(|w| c.contains(w)) || c.contains(" npm run build ") || c.contains(" pip3 install ") || c.contains(" uv pip ") {
+        600
+    } else {
+        120
+    }
 }
 
 fn kb(line: &str) -> f64 {
@@ -105,6 +127,16 @@ pub fn view_image(path: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn installs_and_builds_get_the_long_limit() {
+        for long in ["npm install", "cd app && npm i", "npx --yes create-next-app@latest web --yes", "pnpm add react", "cargo build --release", "pip install flask", "git clone https://x/y"] {
+            assert_eq!(super::default_timeout(long), 600, "{long}");
+        }
+        for short in ["ls -la", "cat package.json", "node -v", "npm -v"] {
+            assert_eq!(super::default_timeout(short), 120, "{short}");
+        }
+    }
+
     use super::*;
 
     #[test]

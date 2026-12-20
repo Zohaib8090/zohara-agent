@@ -174,7 +174,7 @@ pub fn definitions() -> &'static [ToolDef] {
             params: &[("path", "string", "Path of the picture file", true)] },
         ToolDef { name: "zohara_system", description: "CPU, memory, GPU, disks, kernel, user.", risk: Read, params: &[] },
         ToolDef { name: "zohara_shell", description: "Run a shell command (2 minutes at most).", risk: Shell,
-            params: &[("cmd", "string", "The command", true), ("timeout", "integer", "Seconds, default 120", false)] },
+            params: &[("cmd", "string", "The command", true), ("timeout", "integer", "Seconds, at most 600. Default 120, or 600 for installs and builds (npm/pnpm/yarn install, npx create-..., cargo build, pip install, git clone)", false)] },
         ToolDef { name: "zohara_process_list", description: "Running processes, busiest first (top 40).", risk: Read, params: &[] },
         ToolDef { name: "zohara_process_kill", description: "Stop a process by id (SIGTERM, or SIGKILL with force).", risk: Change,
             params: &[("pid", "integer", "Process id (2 or higher)", true), ("force", "boolean", "SIGKILL", false)] },
@@ -334,7 +334,10 @@ fn call_inner(name: &str, a: &Value) -> Result<String, String> {
         "zohara_ss" => system::screenshot(),
         "zohara_system" => system::info(),
         "zohara_view_image" => system::view_image(text(a, "path")?),
-        "zohara_shell" => system::shell(text(a, "cmd")?, a.get("timeout").and_then(Value::as_u64).unwrap_or(120)),
+        "zohara_shell" => {
+            let cmd = text(a, "cmd")?;
+            system::shell(cmd, a.get("timeout").and_then(Value::as_u64).unwrap_or_else(|| system::default_timeout(cmd)))
+        }
         "zohara_process_list" => system::processes(),
         "zohara_process_kill" => system::kill(a.get("pid").and_then(Value::as_u64).ok_or("missing argument: pid")?, flag(a, "force")),
         "zohara_zohara_status" => crate::exec::simple("zohara-snapshots", &["list-json"]),

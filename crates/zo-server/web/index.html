@@ -1260,15 +1260,28 @@ function groupAdd(g, line) { g.dataset.n = +g.dataset.n + 1; const p = document.
 function groupOut(g, out) { const p = document.createElement("pre"); p.textContent = out; g.querySelector(".tool-body").appendChild(p); }
 function endGroup(g) { if (!g) return; g.classList.remove("active"); g.querySelector(".spin").classList.add("hide"); setGroupText(g); }
 
+/* a connector (MCP server) that did not start: one line per chat, with the way to fix it, however many answers it touched */
+const connectorSeen = new Set();
+function connectorProblem(text) {
+  const t = String(text || "").replace(/^An MCP server did not start: /, "").slice(0, 300); if (!t || !thread()) return;
+  const key = (chatId || "new") + "|" + t; if (connectorSeen.has(key)) return; connectorSeen.add(key);
+  const m = document.createElement("div"); m.className = "pc-meta conn-note";
+  const s = document.createElement("span"); s.textContent = "\u2139 A connected app is not working: " + t + " ";
+  const b = btn(/sign in/i.test(t) ? "Sign in" : "Connected apps", "mini", () => settingsPage("apps"));
+  m.append(s, b); thread().appendChild(m); scrollEnd();
+}
 async function openChat(id) {
   if (!id) return showHome();
-  chatId = id; showThread(""); sideClose();
+  chatId = id; showThread(""); sideClose(); [...connectorSeen].forEach(k => { if (k.startsWith(id + "|")) connectorSeen.delete(k); });
   try {
     const c = await op("chat", { id }); setTitle(c.title || "Chat");
     let g = null;
     c.entries.forEach(e => {
       const k = e.kind || "";
       if (k === "msg-tool" || k === "msg-tool-out") { if (!g) g = newGroup(false); k === "msg-tool" ? groupAdd(g, e.text) : groupOut(g, e.text); return; }
+      /* chats saved before the fix: a connector that did not start was saved under every answer, and a failed step as an error of the answer */
+      if (k === "msg-error" && /^\u2717 An MCP server did not start: /.test(e.text || "")) { connectorProblem(e.text.slice(2)); return; }
+      if (k === "msg-error" && g && /^\u2717 /.test(e.text || "")) { groupOut(g, e.text); return; }
       g = null;
       if (k === "msg-user") addUser(e.text, e.attach); else if (k === "msg-error") addError(e.text); else setAi(aiBox(), e.text);
     });
@@ -1295,7 +1308,7 @@ async function send(opts) {
   const bubble = re ? re.reuse : addUser(text, taken.meta); setBusy(true);
   let ai = null, acc = "", group = null, began = false, gotDone = false, answeredLabel = "";
   try {
-    const r = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ZO-Local": "1", Authorization: "Bearer " + await token() }, body: JSON.stringify({ text, chat: chatId, can_ask: true, ...(dsk ? { target: "desktop", device: runOn } : {}), ...(taken.attachments.length ? { attachments: taken.attachments } : {}), ...(re ? { edit: re.edit } : {}), ...(beta("preview") ? { preview: true } : {}), ...noteSendExtra() }) });
+    const r = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ZO-Local": "1", Authorization: "Bearer " + await token() }, body: JSON.stringify({ text, chat: chatId, can_ask: true, ...(dsk ? { target: "desktop", device: runOn } : {}), ...(taken.attachments.length ? { attachments: taken.attachments } : {}), ...(re ? { edit: re.edit } : {}), preview: beta("preview"), ...noteSendExtra() }) });
     if (r.status === 429) { const m = limitMsg(r); toast(m); throw new Error(m); }
     if (!r.ok || !r.body) { let j = {}; try { j = await r.json(); } catch {} throw new Error(j.error || "Error " + r.status); }
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
@@ -1315,6 +1328,7 @@ async function send(opts) {
           case "tool_start": clearWait(); ai = null; acc = ""; if (!group) group = newGroup(true); groupAdd(group, ev.summary || ev.name); scrollEnd(); break;
           case "steps": if (Number.isSafeInteger(ev.n) && ev.n > 0) { stepsN = ev.n; stepsPaint(group); } break;
           case "stuck": stuckNotice(); break;
+          case "connector_problem": connectorProblem(ev.text); break;
           case "notice": if (ev.text) { const m = document.createElement("div"); m.className = "pc-meta"; m.textContent = "\u2139 " + String(ev.text).slice(0, 300); thread().appendChild(m); scrollEnd(); } break;
           case "model": if (ev.differs && typeof ev.label === "string") answeredLabel = ev.label; break;
           case "tool_done": clearWait(); if (ev.name === "zohara_ask_user") closeQuestionCards(); if (group && ev.output) groupOut(group, ev.output); break;

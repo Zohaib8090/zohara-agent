@@ -1278,7 +1278,12 @@ fn send(req: &Value, mut reader: BufReader<UnixStream>, out: Arc<Mutex<UnixStrea
         crate::store::memory::system_in(&base, &text, &project)
     };
     // the web page turned on the live preview (a beta feature): the model is told how to write a project the preview can run
-    let system = if req.get("preview").and_then(Value::as_bool) == Some(true) { agent::add_before_character(&system, agent::WEB_PREVIEW) } else { system };
+    // the web page sends "preview": true or false (other clients send nothing): with false, the model can point the person to the switch
+    let system = match req.get("preview").and_then(Value::as_bool) {
+        Some(true) => agent::add_before_character(&system, agent::WEB_PREVIEW),
+        Some(false) => agent::add_before_character(&system, agent::WEB_PREVIEW_OFF),
+        None => system,
+    };
     let mut session = chat.session.clone();
     let mut history = chat.history.clone();
     let mut entries = std::mem::take(&mut chat.entries);
@@ -1300,9 +1305,15 @@ fn send(req: &Value, mut reader: BufReader<UnixStream>, out: Arc<Mutex<UnixStrea
                 entries.push(entry("msg-tool", format!("▸ {name}  {}", summary.lines().nth(1).unwrap_or(""))));
                 line(&o, &json!({"event": "tool_start", "name": name, "summary": summary}));
             }
+            Event::ToolDone { name, ok, output } if name == "mcp" && !ok => {
+                // a connector that did not start: one notice on the page (with the way to sign in), never a line in every saved answer
+                line(&o, &json!({"event": "connector_problem", "text": output.chars().take(300).collect::<String>()}));
+            }
             Event::ToolDone { name, ok, output } => {
                 let short: String = output.chars().take(300).collect();
-                entries.push(entry(if ok { "msg-tool-out" } else { "msg-error" }, format!("{} {short}", if ok { "✓" } else { "✗" })));
+                // a failed step is part of the steps (the model reads the error and goes on), not an error of the answer: saved
+                // as "msg-error" it came back as a red box with Try again under every failed command
+                entries.push(entry("msg-tool-out", format!("{} {short}", if ok { "✓" } else { "✗" })));
                 // the phone gets a short version: tool output can be long
                 let cut: String = output.chars().take(1500).collect();
                 line(&o, &json!({"event": "tool_done", "name": name, "ok": ok, "output": cut}));

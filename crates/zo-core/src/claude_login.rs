@@ -22,6 +22,13 @@ use std::time::{Duration, Instant};
 
 /// A server-side flow may take this long (the person has to open a page, sign in and copy a code).
 pub const FLOW_SECS: u64 = 300;
+/// How long the program may take to answer a code before the sign-in is given up (it normally answers in a few seconds).
+pub const CODE_SECS: u64 = 60;
+/// The pause between typing the code and pressing Enter. Claude Code reads one burst of input as a paste, and an Enter inside a
+/// paste is only a new line, not a press: the code then sat in the box and the page showed "Checking the code" until the flow ran out.
+const ENTER_DELAY: Duration = Duration::from_millis(400);
+/// What the program prints when it does not take a code (looked for, lower case, only in what it prints after the code).
+const REJECTED: [&str; 8] = ["oauth error", "invalid_grant", "invalid code", "invalid authorization", "failed to exchange", "error exchanging", "authentication failed", "login failed"];
 /// Flows running at once on a server (each is a Node process of roughly 300 MB), unless `ZO_MAX_CLAUDE_LOGINS` says otherwise.
 pub const DEFAULT_MAX_FLOWS: usize = 2;
 /// The sign-in pages the link may point to.
@@ -70,6 +77,12 @@ pub fn find_token(raw: &str) -> Option<String> {
 }
 
 /// `s` with every token-looking run replaced, for text that may be shown.
+/// Did the program say that it did not take the code? (Only what it printed after the code is given here.)
+pub fn code_rejected(after_code: &str) -> bool {
+    let t = strip_ansi(after_code).to_ascii_lowercase();
+    REJECTED.iter().any(|w| t.contains(w))
+}
+
 pub fn redact(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
@@ -167,6 +180,8 @@ struct Flow {
     state: Mutex<(State, Option<String>, String)>,
     /// A code was typed in.
     code_sent: AtomicBool,
+    /// When the code was typed in.
+    code_at: Mutex<Option<Instant>>,
     cancel: AtomicBool,
 }
 
@@ -209,7 +224,11 @@ impl Flow {
         if self.code_sent.swap(true, Ordering::SeqCst) {
             return Err("A code was already given. Wait for the result, or start again.".into());
         }
-        self.pty.write(format!("{code}\r").as_bytes())?;
+        // the code, then Enter as a key of its own (see ENTER_DELAY)
+        self.pty.write(code.as_bytes())?;
+        std::thread::sleep(ENTER_DELAY);
+        self.pty.write(b"\r")?;
+        *self.code_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         self.set(State::Working, "");
         Ok(())
     }
@@ -225,7 +244,7 @@ fn random_hex() -> String {
 
 fn new_flow(spec: &Spec) -> Result<Arc<Flow>, String> {
     let pty = Pty::spawn(spec)?;
-    Ok(Arc::new(Flow { pty, started: Instant::now(), state: Mutex::new((State::Starting, None, String::new())), code_sent: AtomicBool::new(false), cancel: AtomicBool::new(false) }))
+    Ok(Arc::new(Flow { pty, started: Instant::now(), state: Mutex::new((State::Starting, None, String::new())), code_sent: AtomicBool::new(false), code_at: Mutex::new(None), cancel: AtomicBool::new(false) }))
 }
 
 /// Reads the program's output as it comes, until the flow is over. `on_text` looks at everything printed so far and may end the
@@ -233,6 +252,8 @@ fn new_flow(spec: &Spec) -> Result<Arc<Flow>, String> {
 fn watch(flow: &Arc<Flow>, mut on_text: impl FnMut(&Flow, &str) -> Option<State>) {
     let mut seq = 0;
     let mut text = String::new();
+    // what the program printed after the code was typed in (a refusal is only looked for there)
+    let mut after = String::new();
     loop {
         if flow.cancel.load(Ordering::SeqCst) {
             flow.set(State::Cancelled, "");
@@ -257,6 +278,20 @@ fn watch(flow: &Arc<Flow>, mut on_text: impl FnMut(&Flow, &str) -> Option<State>
         if let Some(s) = on_text(flow, &text) {
             flow.set(s, "");
             break;
+        }
+        let code_at = *flow.code_at.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(at) = code_at {
+            if after.len() < 50_000 {
+                after.push_str(&String::from_utf8_lossy(&c.data));
+            }
+            if code_rejected(&after) {
+                flow.set(State::Failed, "Claude did not accept that code. Press Try again, sign in again and paste the new code (each code works once, for a few minutes).");
+                break;
+            }
+            if at.elapsed() > Duration::from_secs(CODE_SECS) && !c.ended {
+                flow.set(State::Failed, "Claude did not answer about the code within a minute. Press Try again; if it keeps happening, tell the owner of this server.");
+                break;
+            }
         }
         if c.ended {
             // one more look at the very last output
@@ -673,6 +708,39 @@ mod tests {
             assert_eq!(v.state, State::Failed, "{v:?}");
             assert!(!v.message.contains("sk-ant"), "{}", v.message);
             assert_eq!(crate::ai::claude_code::token_source(), "none");
+        });
+        std::env::remove_var("ZOHARA_AGENT_CLAUDE_BIN");
+    }
+
+    #[test]
+    fn a_refused_code_is_seen_in_what_the_program_prints_after_it() {
+        assert!(code_rejected("\x1b[31mOAuth error: invalid_grant\x1b[0m"));
+        assert!(code_rejected("Invalid code. Try again\r\nPaste code here > "));
+        assert!(!code_rejected("abc123#def456\r\n"));
+        assert!(!code_rejected("Creating your token..."));
+    }
+
+    /// A program that keeps waiting after a refusal (as the real one does) must not leave the page on "Checking the code".
+    #[test]
+    fn a_refused_code_ends_the_flow_even_when_the_program_keeps_waiting() {
+        let _g = crate::store::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let kit = crate::tenant::testkit::env_once();
+        crate::tenant::test_multi(true);
+        let dir = kit.join("fakebin-refuse");
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("claude");
+        std::fs::write(&p, "#!/bin/sh\nprintf 'https://claude.com/cai/oauth/authorize?state=s2\\r\\nPaste code here > '\nread code\nprintf 'OAuth error: invalid_grant\\r\\nPaste code here > '\nsleep 30\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::env::set_var("ZOHARA_AGENT_CLAUDE_BIN", &p);
+        let t = crate::tenant::testkit::fresh(false);
+        crate::tenant::scope(&t, || {
+            server_start().unwrap();
+            wait_state(|v| v.state == State::Link, 10);
+            server_submit("abc#def").unwrap();
+            let v = wait_state(|v| v.state.over(), 10);
+            assert_eq!(v.state, State::Failed, "{v:?}");
+            assert!(v.message.contains("did not accept"), "{}", v.message);
         });
         std::env::remove_var("ZOHARA_AGENT_CLAUDE_BIN");
     }

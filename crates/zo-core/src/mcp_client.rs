@@ -667,7 +667,8 @@ impl External {
 
     /// A sentence about the servers that could not be reached, for the model to pass on (none when all were).
     pub fn problems_note(&self) -> Option<String> {
-        (!self.problems.is_empty()).then(|| format!("These MCP servers could not be reached right now, so their tools are missing: {}. Tell the person, and say what the error asks for (a sign-in, a restart of the server, a wrong address).", self.problems.join("; ")))
+        // the app already shows the person one notice about it, with the way to fix it: the model need not repeat it in every answer
+        (!self.problems.is_empty()).then(|| format!("These MCP servers could not be reached right now, so their tools are missing: {}. The app already shows the person a notice about this. Mention it only when what they ask needs one of these servers, and then say what the error asks for (for a sign-in: Settings > Connected apps > Sign in).", self.problems.join("; ")))
     }
 
     /// What each connected server asks the model to know about it (`instructions` from its handshake): (server, text).
