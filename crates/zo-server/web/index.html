@@ -811,7 +811,7 @@ const PREVIEW_KEY = "zo-preview-project";
 let previewBC = null;
 try {
   previewBC = new BroadcastChannel("zo-preview");
-  previewBC.addEventListener("message", e => { const m = e.data || {}; if (m.type === "fix" && typeof m.text === "string") { previewBC.postMessage({ type: "fix-ok" }); previewFix(m.text); } });
+  previewBC.addEventListener("message", e => { const m = e.data || {}; if (m.type === "fix" && typeof m.text === "string") { previewBC.postMessage({ type: "fix-ok" }); previewFix(m.text, m.send !== false); } });
 } catch {}
 function previewBar(d, text) {
   const files = beta("preview") ? projectFiles(text) : [];
@@ -869,14 +869,25 @@ function pvPanel(show, fresh) {
   if (show && (fresh || !p.querySelector("iframe").src)) p.querySelector("iframe").src = "/preview?embed=1&t=" + Date.now();
   p.classList.toggle("hide", !show); document.body.classList.toggle("pv-open", !!show);
 }
+/* ask the open preview what it shows now (one answer, or nothing after a second) */
+function previewState() {
+  if (!previewBC) return Promise.resolve("");
+  const id = Math.random().toString(36).slice(2);
+  return new Promise(res => {
+    const on = e => { const m = e.data || {}; if (m.type === "state-ok" && m.id === id && typeof m.text === "string") { clearTimeout(t); previewBC.removeEventListener("message", on); res(m.text.slice(0, 20000)); } };
+    const t = setTimeout(() => { previewBC.removeEventListener("message", on); res(""); }, 1500);
+    previewBC.addEventListener("message", on); previewBC.postMessage({ type: "state", id });
+  });
+}
 /* the preview's "Send errors to chat": the person pressed it, so the errors are sent to this chat at once (into the message box
    instead when an answer is still being written or something is already typed there) */
-function previewFix(t) {
+function previewFix(t, now) {
   const ta = $("text");
-  if (!ta) { navigator.clipboard?.writeText(t); toast("Copied the errors"); return; }
+  if (!ta) { navigator.clipboard?.writeText(t); toast("Copied"); return; }
   const typed = ta.value.trim();
   ta.value = (typed ? ta.value + "\n\n" : "") + t;
   ta.dispatchEvent(new Event("input", { bubbles: true }));
+  if (now === false) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); toast("The element is in the message box: say what to change, then Send.", 4000); return; }
   if (!busy && !typed && $("send")) { $("send").click(); toast("Sent the preview's errors to the chat"); return; }
   ta.focus(); toast("The preview's errors are in the message box. Press Send when the answer is done.", 4000);
 }
@@ -1545,6 +1556,8 @@ async function send(opts) {
   const bubble = re ? re.reuse : addUser(text, taken.meta); setBusy(true);
   let ai = null, acc = "", group = null, began = false, gotDone = false, answeredLabel = "";
   try {
+    /* with the Preview panel open, the agent gets what the preview shows now (page as text, console, problems), so it can check its work */
+    if (!re && !dsk && beta("preview") && $("pvPanel") && !$("pvPanel").classList.contains("hide")) { const st = await previewState(); if (st) taken.attachments.push({ kind: "text", name: "preview-now.txt", text: st }); }
     const r = await fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-ZO-Local": "1", Authorization: "Bearer " + await token() }, body: JSON.stringify({ text, chat: chatId, can_ask: true, ...(dsk ? { target: "desktop", device: runOn } : {}), ...(taken.attachments.length ? { attachments: taken.attachments } : {}), ...(re ? { edit: re.edit } : {}), ...(dsk ? {} : { mode: curMode() }), preview: beta("preview"), ...noteSendExtra() }) });
     if (r.status === 429) { const m = limitMsg(r); toast(m); throw new Error(m); }
     if (!r.ok || !r.body) { let j = {}; try { j = await r.json(); } catch {} throw new Error(j.error || "Error " + r.status); }
