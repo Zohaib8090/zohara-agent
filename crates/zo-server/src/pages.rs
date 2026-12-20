@@ -28,7 +28,7 @@ style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.clou
 font-src https://fonts.gstatic.com data:; \
 img-src 'self' data: blob: https:; \
 connect-src 'self' https://cdnjs.cloudflare.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://*.googleapis.com https://www.gstatic.com; \
-frame-src https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; \
+frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; \
 worker-src 'self' blob:; manifest-src 'self'; \
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 

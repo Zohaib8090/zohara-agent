@@ -261,7 +261,7 @@ async function liteBuild(esb, files, pkg) {
     files = { ...files, "__zo_entry.jsx": liteNextEntry(files, routes) };
     entry = "__zo_entry.jsx";
     html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>`;
-    if (Object.keys(files).some(k => k.startsWith("pages/api/") || /app\/.*route\.(t|j)s$/.test(k))) notes.push("Its API routes do not run in the quick preview.");
+    if (Object.keys(files).some(k => k.startsWith("pages/api/") || /app\/.*route\.(t|j)s$/.test(k))) notes.push("Its API routes do not run in this preview.");
   } else {
     html = files["index.html"];
     const m = html.match(/<script\b[^>]*type=["']module["'][^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/i);
@@ -367,7 +367,7 @@ addEventListener("message", e => {
   if (e.data.zoPreviewStore && typeof e.data.zoPreviewStore === "object" && storeKey) {
     const clean = {}; for (const [k, v] of Object.entries(e.data.zoPreviewStore)) if (typeof v === "string") clean[String(k).slice(0, 500)] = v;
     const t = JSON.stringify(clean);
-    if (t.length <= STORE_MAX) { try { localStorage.setItem(storeKey, t); } catch {} } else log("The site saved more than 1 MB in localStorage; the quick preview keeps it only until reload.", "note");
+    if (t.length <= STORE_MAX) { try { localStorage.setItem(storeKey, t); } catch {} } else log("The site saved more than 1 MB in localStorage; the preview keeps it only until reload.", "note");
   }
 });
 function showSealed(doc, label) {
@@ -377,20 +377,20 @@ function showSealed(doc, label) {
   hideScreen(); status(label, "ok");
 }
 async function liteRun(files, pkg, id) {
-  screen("Building a quick preview", "React, Vite and Next.js projects are compiled in this tab; the packages come from esm.sh. The first time takes a few seconds.", true);
+  screen("Building the preview", "Compiling the project in this tab. The first time takes a few seconds.", true);
   status("Building", "busy");
   try {
     const esb = await loadEsbuild();
     const r = await liteBuild(esb, files, pkg);
     if (id !== runId) return true;
-    showSealed(r.html, "Quick preview");
-    log("Quick preview: " + (r.kind === "next" ? "Next.js runs as plain React here (no server parts)." : "compiled in this tab.") + " Packages come from esm.sh.", "note");
+    showSealed(r.html, "Running");
+    log("Preview: " + (r.kind === "next" ? "Next.js runs as React here, without its server parts." : "compiled in this tab.") + " Packages come from esm.sh.", "note");
     r.notes.forEach(n => log(n, "note"));
     return true;
   } catch (e) {
     if (id !== runId) return true;
     const msg = (e && e.errors && e.errors.length ? e.errors.map(x => x.text + (x.location ? " (" + x.location.file + ":" + x.location.line + ")" : "")).join("\n") : (e && e.message) || String(e));
-    log("The quick preview could not build this project: " + msg, "err");
+    log("The preview could not build this project: " + msg, "err");
     return false;
   }
 }
@@ -461,7 +461,7 @@ async function run(project) {
     if (!pkg && html) return staticFallback(files, html);
     if (pkg && liteKind(files, pkg) && await liteRun(files, pkg, id)) return;
     log(bootErr, "note");
-    const quick = pkg && liteKind(files, pkg) ? " The quick preview could not build it either; the Terminal below says why, and Ask Zohara to fix sends that to the chat." : "";
+    const quick = pkg && liteKind(files, pkg) ? " The preview could not build it; the Terminal below says why, and Ask Zohara to fix sends that to the chat." : "";
     if (quick) $("logs").classList.remove("hide");
     screen(EMBED && PREVIEW_ORIGIN ? "This project runs in its own tab" : "This project needs the full sandbox", bootErr + quick);
     $("empty").querySelector(".own")?.remove();
@@ -510,8 +510,8 @@ function staticFallback(files, entry) {
   const local = href => { const p = cleanPath(String(href || "").split(/[?#]/)[0]); return p && get(files, p) != null ? get(files, p) : null; };
   doc = doc.replace(/<link\b[^>]*\brel=["']?stylesheet["']?[^>]*>/gi, tag => { const m = tag.match(/\bhref=["']?([^"'\s>]+)/i); const css = m && local(m[1]); return css == null ? tag : "<style>\n" + css.replace(/<\/style/gi, "<\\/style") + "\n</style>"; });
   doc = doc.replace(/<script\b([^>]*)\bsrc=["']?([^"'\s>]+)["']?([^>]*)>\s*<\/script>/gi, (tag, a, src, b) => { const js = local(src); return js == null ? tag : "<script" + a + b + ">\n" + js.replace(/<\/script/gi, "<\\/script") + "\n<\/script>"; });
-  showSealed(doc, "Simple preview");
-  log("Showing " + entry + " directly (simple preview). Links to other pages and JavaScript modules may not work.", "note");
+  showSealed(doc, "Running");
+  log("Showing " + entry + ". Links to other pages and JavaScript modules may not work.", "note");
 }
 
 $("restart").onclick = () => { const p = readProject(); if (p) { installedFor = ""; run(p); } };
