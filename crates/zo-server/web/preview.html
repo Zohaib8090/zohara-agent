@@ -54,7 +54,7 @@ iframe#frame{border:0;width:100%;height:100%;display:block;background:#fff}
   <span class="grow"></span>
   <span id="status">Waiting</span>
   <button id="restart" title="Install and start the project again" disabled>Restart</button>
-  <button id="fix" class="primary hide" title="Put the errors in the Zohara Agent message box so you can ask for a fix">Ask Zohara to fix</button>
+  <button id="fix" class="primary hide" title="Send the errors to the Zohara Agent chat so it can fix them">Send errors to chat</button>
   <button id="logsBtn" title="Show or hide what the terminal printed">Terminal</button>
 </header>
 <main>
@@ -86,7 +86,7 @@ function log(text, cls) {
     if (!line.trim() || /^[\s\u2800-\u28FF|\\\/-]*$/.test(line)) continue;  // spinner frames
     const s = document.createElement("span");
     const bad = cls === "err" || (cls !== "note" && ERRLINE.test(line) && !/\b0 (errors?|vulnerabilities)\b/i.test(line));
-    if (bad) { s.className = "err"; errors.push(line); if (errors.length > 60) errors.shift(); $("fix").classList.remove("hide"); }
+    if (bad) { s.className = "err"; errors.push(line); if (errors.length > 60) errors.shift(); $("fix").classList.remove("hide"); $("logsBtn").textContent = "Terminal (" + errors.length + ")"; }
     else if (cls) s.className = cls;
     s.textContent = line + "\n"; pre.appendChild(s);
   }
@@ -340,7 +340,7 @@ function loadEsbuild() {
 /* The sealed frame has no storage of its own (no allow-same-origin, so it can never reach Zohara Agent's sign-in). Sites still use
    localStorage, sessionStorage and cookies, so a stand-in is put in before their code: localStorage is kept per project in this
    page (key "zo-preview-store:<project>", at most 1 MB) and comes back next time; sessionStorage and cookies last until reload.
-   Errors inside the frame are passed out with postMessage, so "Ask Zohara to fix" sees them. */
+   Errors inside the frame are passed out with postMessage, so "Send errors to chat" sees them. */
 const STORE_MAX = 1024 * 1024;
 let storeKey = "";
 function storeLoad() { try { const v = JSON.parse(localStorage.getItem(storeKey) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
@@ -442,7 +442,7 @@ function rootHtml(files) {
 
 async function run(project) {
   const id = ++runId;
-  errors.length = 0; $("fix").classList.add("hide");
+  errors.length = 0; $("fix").classList.add("hide"); $("logsBtn").textContent = "Terminal";
   $("title").textContent = project.title || "";
   document.title = (project.title ? project.title + " · " : "") + "Zohara Preview";
   $("restart").disabled = false;
@@ -461,7 +461,7 @@ async function run(project) {
     if (!pkg && html) return staticFallback(files, html);
     if (pkg && liteKind(files, pkg) && await liteRun(files, pkg, id)) return;
     log(bootErr, "note");
-    const quick = pkg && liteKind(files, pkg) ? " The preview could not build it; the Terminal below says why, and Ask Zohara to fix sends that to the chat." : "";
+    const quick = pkg && liteKind(files, pkg) ? " The preview could not build it; the Terminal below says why, and Send errors to chat sends it to Zohara Agent." : "";
     if (quick) $("logs").classList.remove("hide");
     screen(EMBED && PREVIEW_ORIGIN ? "This project runs in its own tab" : "This project needs the full sandbox", bootErr + quick);
     $("empty").querySelector(".own")?.remove();
@@ -491,7 +491,7 @@ async function run(project) {
     running = inst;
     const code = await inst.exit;
     if (id !== runId) return;
-    if (code !== 0) { status("npm install failed", "bad"); screen("Installing the packages failed", "See the terminal below. Some packages (native modules, database servers) cannot run in the browser; press Ask Zohara to fix to put the error in the chat."); return; }
+    if (code !== 0) { status("npm install failed", "bad"); screen("Installing the packages failed", "See the terminal below. Some packages (native modules, database servers) cannot run in the browser; press Send errors to chat to pass the error to Zohara Agent."); return; }
     installedFor = deps;
   }
   if (!script) {
