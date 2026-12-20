@@ -1228,7 +1228,9 @@ async function retryMessage(node) {
       const k = [...thread().querySelectorAll(".msg-user-wrap")].indexOf(w);
       const c = await op("chat", { id: chatId });
       const users = c.entries.map((e, i) => [e, i]).filter(([e]) => (e.kind || "") === "msg-user");
-      if (k >= 0 && users[k]) { while (w.nextSibling) w.nextSibling.remove(); return send({ reuse: w, reuseText: retryText, edit: users[k][1] }); }
+      /* "edit" is which of the person's messages it is (0 for the first one), as the server counts them: not its place among all the
+         entries. Sending the place made every retry after the first message fork the wrong one or end with "That message is gone." */
+      if (k >= 0 && users[k]) { while (w.nextSibling) w.nextSibling.remove(); return send({ reuse: w, reuseText: retryText, edit: k }); }
     } catch {}
   }
   /* on the computer (or before the chat was saved): the same question is asked again as a new message; the old answer stays above it */
