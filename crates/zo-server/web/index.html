@@ -776,11 +776,12 @@ function md(src) {
    where the feature shows. A feature is on when Beta is on and the person has not switched that one feature off. */
 const BETA_KEY = "zo-beta";
 const BETA_FEATURES = [
-  { id: "preview", name: "Live preview", sub: "When Zohara Agent builds a website or web app, a Preview button runs it in a tab of your browser (HTML, Vite, Next.js, small Node servers). Edit the code beside it, click a part of the page to change it, and roll back to any earlier version. Use Chrome or Edge on a computer." },
+  { id: "preview", public: true, name: "Live preview", sub: "When Zohara Agent builds a website or web app, a Preview button runs it in a tab of your browser (HTML, Vite, Next.js, small Node servers). Edit the code beside it, click a part of the page to change it, and roll back to any earlier version. Use Chrome or Edge on a computer." },
 ];
 function betaState() { try { const v = JSON.parse(localStorage.getItem(BETA_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
 function betaSave(st) { try { localStorage.setItem(BETA_KEY, JSON.stringify(st)); } catch {} }
-function beta(id) { const st = betaState(); return !!st.on && BETA_FEATURES.some(f => f.id === id) && !(st.off || []).includes(id); }
+/* a feature with public: true has left Beta: it is on for everyone, Beta or not, until the person switches that one feature off */
+function beta(id) { const st = betaState(), f = BETA_FEATURES.find(x => x.id === id); return !!f && !(st.off || []).includes(id) && (!!f.public || !!st.on); }
 function betaRepaint() { document.querySelectorAll(".msg-ai-wrap").forEach(w => previewBar(w, w._text || "")); }
 
 /* ---------- live preview (see /preview and crates/zo-server/src/preview.rs) ----------
@@ -1029,9 +1030,9 @@ function onboard(force) {
     }
     if (st.preview) {
       const b = document.createElement("div"); b.className = "ob-state";
-      b.innerHTML = '<div class="c"><div class="pc-name2">Turn on Preview</div><div class="pc-meta2">Part of Zohara Agent Beta. You can turn it off in Settings.</div></div>';
+      b.innerHTML = '<div class="c"><div class="pc-name2">Turn on Preview</div><div class="pc-meta2">' + (BETA_FEATURES.find(f => f.id === "preview")?.public ? "" : "Part of Zohara Agent Beta. ") + 'You can turn it off in Settings.</div></div>';
       const sw = document.createElement("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = beta("preview"); sw.setAttribute("aria-label", "Turn on Preview");
-      sw.onchange = () => { const st2 = betaState(); if (sw.checked) { st2.on = true; st2.off = (st2.off || []).filter(x => x !== "preview"); } else { st2.off = [...new Set([...(st2.off || []), "preview"])]; } betaSave(st2); betaRepaint(); };
+      sw.onchange = () => { const st2 = betaState(); if (sw.checked) { if (!BETA_FEATURES.find(f => f.id === "preview")?.public) st2.on = true; st2.off = (st2.off || []).filter(x => x !== "preview"); } else { st2.off = [...new Set([...(st2.off || []), "preview"])]; } betaSave(st2); betaRepaint(); };
       b.appendChild(sw); body.appendChild(b);
     }
     if (st.apps) { const b = document.createElement("div"); b.className = "ob-state"; b.innerHTML = '<div class="c"><div class="pc-name2">Connected apps</div><div class="pc-meta2">Browse the directory, or add one by its address.</div></div>'; b.appendChild(btn("Open", "", () => { done(); settingsPage("apps"); })); body.appendChild(b); }
@@ -3563,10 +3564,10 @@ function pageBeta(b) {
   const sw = (checked, onchange, disabled) => { const x = document.createElement("input"); x.type = "checkbox"; x.className = "switch"; x.checked = checked; x.disabled = !!disabled; x.onchange = () => onchange(x.checked); return x; };
   b.appendChild(head("Beta"));
   b.appendChild(cardOf(row("Join Zohara Agent Beta", "New features arrive here first, before they are finished. They can change or have rough edges. This choice is kept in this browser only.", sw(!!st.on, on => { const s = betaState(); s.on = on; betaSave(s); betaRepaint(); pageBeta(b); toast(on ? "Beta is on" : "Beta is off"); }))));
-  b.appendChild(head("Beta features"));
-  b.appendChild(cardOf(...BETA_FEATURES.map(f => row(f.name, f.sub, sw(!!st.on && !(st.off || []).includes(f.id), on => {
-    const s = betaState(); const off = new Set(s.off || []); on ? off.delete(f.id) : off.add(f.id); s.off = [...off]; betaSave(s); betaRepaint();
-  }, !st.on)))));
+  const flip = f => on => { const s = betaState(); const off = new Set(s.off || []); on ? off.delete(f.id) : off.add(f.id); s.off = [...off]; betaSave(s); betaRepaint(); };
+  const pub = BETA_FEATURES.filter(f => f.public), pre = BETA_FEATURES.filter(f => !f.public);
+  if (pub.length) { b.appendChild(head("Out of Beta, on for everyone")); b.appendChild(cardOf(...pub.map(f => row(f.name, f.sub, sw(!(st.off || []).includes(f.id), flip(f)))))); }
+  if (pre.length) { b.appendChild(head("Beta features")); b.appendChild(cardOf(...pre.map(f => row(f.name, f.sub, sw(!!st.on && !(st.off || []).includes(f.id), flip(f), !st.on))))); }
   const h = document.createElement("div"); h.className = "field-hint"; h.textContent = st.on ? "Switch off a feature you do not want; the others stay on." : "Turn on Beta to use these features.";
   b.appendChild(h);
 }
