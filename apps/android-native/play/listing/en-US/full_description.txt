@@ -25,7 +25,7 @@ MADE FOR THE PHONE
 YOUR DATA
 - No ads and no tracking
 - Export everything as one file, or delete your account and all your data from Settings > Account at any time
-- The code is open source: github.com/Zohaib8090/zohara-agent
+- The code is public: github.com/Zohaib8090/zohara-agent
 
 You need a free account (Google or e-mail) and an API key from the model provider you choose. Zohara Agent can make mistakes; check what it did before you rely on it.
 

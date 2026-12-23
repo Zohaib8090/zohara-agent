@@ -113,7 +113,13 @@ cargo run -p zo-core --example mock-model   # a fake model server, to try the ch
 
 ## License
 
-GPL-3.0-or-later.
+Copyright (c) 2026 Zohaib Baig. Released under the [MIT No-AI License](LICENSE): the MIT terms plus one restriction.
+You may use, copy, change and share this project, but you may not train AI models on it or feed its code to AI tools.
+Because of that restriction it is not the standard MIT License and not open source by the usual definition.
+
+Versions released before this change stay under their earlier license (GPL-3.0-or-later).
+
+`vendor/tiny_http` and other third-party parts keep their own licenses.
 
 ## Renamed: ZO-AI, then Zohara Chat, now Zohara Agent
 

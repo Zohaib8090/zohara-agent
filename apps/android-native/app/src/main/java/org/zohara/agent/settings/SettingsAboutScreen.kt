@@ -43,7 +43,7 @@ object Licenses {
     Entry("Firebase Authentication and Cloud Messaging; Google Play services; Google Identity", "Apache License 2.0 and the Google APIs terms"),
     Entry("Inter (interface font)", "SIL Open Font License 1.1", "Copyright The Inter Project Authors"),
     Entry("Source Serif 4 (title font)", "SIL Open Font License 1.1", "Copyright Adobe"),
-    Entry("Zohara Agent", "The Zohara Agent project licence", "The AI built into Zohara OS"),
+    Entry("Zohara Agent", "MIT No-AI License", "The AI built into Zohara OS"),
   )
 }
 

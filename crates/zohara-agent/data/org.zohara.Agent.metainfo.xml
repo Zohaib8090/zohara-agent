@@ -4,7 +4,7 @@
   <name>Zohara Agent</name>
   <summary>OS-level AI agent for Zohara OS</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-3.0-or-later</project_license>
+  <project_license>LicenseRef-MIT-No-AI</project_license>
   <description>
     <p>
       Zohara Agent is the AI module that ships inside Zohara OS. It keeps projects with
