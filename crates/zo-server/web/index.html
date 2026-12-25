@@ -114,7 +114,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .side-item{flex:1;min-width:0;justify-content:flex-start;gap:10px;padding:6px 10px;font-size:13.5px;color:var(--text2)}
 .side-item svg{color:var(--icon);width:14px;height:14px}.side-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side-row:hover,.side-row.active{background:var(--hov)}.side-row.active{background:var(--act)}
-.side-del{opacity:0;min-width:26px;min-height:26px;border-radius:7px;color:var(--dim)}.side-row:hover .side-del{opacity:1}.side-del:hover{color:var(--text)}
+.side-del,.side-more{opacity:0;min-width:26px;min-height:26px;border-radius:7px;color:var(--dim)}.side-row:hover .side-del,.side-row:hover .side-more,.side-more:focus-visible,.side-del:focus-visible,.cp-more{opacity:1}.side-del:hover,.side-more:hover{color:var(--text)}.cp-more{min-width:32px;min-height:32px}
 .side-foot{border-top:1px solid var(--line);padding:10px 6px 2px 6px;margin-top:8px;display:flex;align-items:center;gap:10px}
 .avatar{background:#3A3A3A;color:var(--text);border-radius:999px;min-width:28px;height:28px;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
 :root[data-theme=light] .avatar{background:#D3CFC1}
@@ -415,12 +415,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-width:700px){#pContext,#pTerminal{display:none}.chat-foot .foot-note{font-size:11.5px;padding-top:6px}}
 @media(max-height:560px){.pills,.chat-foot .foot-note{display:none}.hero{margin-bottom:12px}.hero .mark{width:28px;height:28px}.hero-title{font-size:24px}.foot-note{display:none}.home{padding-top:8px}}
 @media(max-width:860px){.sidebar{max-width:calc(86vw + var(--sal))}}
-@media(hover:none){.msg-actions{opacity:1}.side-del{opacity:1}}
+@media(hover:none){.msg-actions{opacity:1}.side-del,.side-more{opacity:1}}
 @media(pointer:coarse),(max-width:860px){
   .icon-btn{min-width:44px;min-height:44px}.sheet-head .icon-btn{min-width:44px;min-height:44px}
   #showSide{left:calc(2px + var(--sal));top:calc(2px + var(--sat))}
   .brand .icon-btn{margin-bottom:0}
-  .nav-item{min-height:44px;padding:8px 12px}.side-item{min-height:44px}.side-del{min-width:44px;min-height:44px}
+  .nav-item{min-height:44px;padding:8px 12px}.side-item{min-height:44px}.side-del,.side-more,.cp-more{min-width:44px;min-height:44px}
   .user-btn{min-height:44px}.side-foot .icon-btn{min-width:44px;min-height:44px}
   .tool-btn,.tool-btn.send,.tool-btn.stop{min-width:44px;min-height:44px}
   .pill{min-height:44px;padding:6px 12px}
@@ -532,6 +532,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   <section class="main">
     <div class="topbar">
       <div class="top-title" id="title"></div>
+      <button class="icon-btn hide" id="topMore" title="Chat menu: rename or delete" aria-label="Chat menu" aria-haspopup="menu" data-i="more"></button>
       <button class="icon-btn" id="topTerm" title="Terminal" data-i="terminal"></button>
       <button class="icon-btn" id="topCtx" title="Context" data-i="context"></button>
     </div>
@@ -663,7 +664,7 @@ const restricted = () => acct ? !!acct.restricted : true;
 const ADMIN_PAGES = ["apps", "machines"];
 const human = n => { n = +n || 0; const u = ["B", "KB", "MB", "GB"]; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + " " + u[i]; };
 const view = () => $("view");
-function setTitle(t) { $("title").textContent = t; }
+function setTitle(t) { $("title").textContent = t; const m = $("topMore"); if (m) m.classList.toggle("hide", !(chatId && nav === "new")); }
 function setNav(n) { voiceSpeakStop(); if (matchMedia("(max-width:1100px)").matches && typeof dockHide === "function") dockHide(); /* a floating dock must not stay over the next page */ nav = n; document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.nav === n)); markList(); }
 
 function greet() {
@@ -1249,16 +1250,59 @@ async function refreshChats() {
   try { chatList = (await op("chats")).chats; } catch { return; }
   const l = $("lists"); l.innerHTML = "";
   const row = c => { const d = document.createElement("div"); d.className = "side-row"; d.dataset.id = c.id;
-    d.innerHTML = `<button class="side-item"><i data-i="chat"></i><span></span></button><button class="side-del" title="Delete this chat" data-i="trash"></button>`;
+    d.innerHTML = `<button class="side-item"><i data-i="chat"></i><span></span></button><button class="side-more" title="Rename or delete this chat" aria-label="Chat menu" aria-haspopup="menu" data-i="more"></button><button class="side-del" title="Delete this chat" data-i="trash"></button>`;
     d.querySelector("span").textContent = c.title || "Untitled"; paint(d);
     d.querySelector(".side-item").onclick = () => { openChat(c.id); setNav("new"); };
-    d.querySelector(".side-del").onclick = () => confirmBox("Delete this chat?", "The conversation is removed. This cannot be undone.", "Delete", async () => { await op("delete_chat", { id: c.id }); if (chatId === c.id) showHome(); refreshChats(); });
+    d.querySelector(".side-del").onclick = () => deleteChat(c);
+    d.querySelector(".side-more").onclick = e => chatMenu(e.currentTarget, c);
+    d.querySelector(".side-item").ondblclick = () => renameChat(c);
     return d; };
   const pinned = chatList.filter(c => c.pinned), rest = chatList.filter(c => !c.pinned).slice(0, 8);
   if (pinned.length) { l.insertAdjacentHTML("beforeend", '<div class="side-label">Pinned</div>'); pinned.forEach(c => l.appendChild(row(c))); }
   if (rest.length) { l.insertAdjacentHTML("beforeend", '<div class="side-label">Recents</div>'); rest.forEach(c => l.appendChild(row(c))); }
   markList();
 }
+function deleteChat(c, after) { confirmBox("Delete this chat?", "The conversation is removed. This cannot be undone.", "Delete", async () => { await op("delete_chat", { id: c.id }); if (chatId === c.id) showHome(); refreshChats(); if (after) after(); }); }
+/* ---- rename a chat: the chat menu (sidebar, Chats page, chat header), a sheet, F2 and double-click ---- */
+Object.assign(P, { more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>' });
+function renameChat(c, after) {
+  const w = document.createElement("div"); let busy = false;
+  w.innerHTML = '<div class="field-label">Name</div><input class="field-input" maxlength="80" autocomplete="off" aria-label="Chat name"><div class="msg-error hide" role="alert" style="margin-top:8px"></div>';
+  const inp = w.querySelector("input"), err = w.querySelector(".msg-error"); inp.value = c.title || "";
+  const bad = t => { err.textContent = t; err.classList.remove("hide"); };
+  const save = async () => {
+    if (busy) return; const t = inp.value.replace(/\s+/g, " ").trim();
+    if (!t) return bad("Give the chat a name.");
+    if (t === (c.title || "")) return sh.close();
+    busy = true; ok.disabled = true;
+    try { const r = await op("chat_rename", { id: c.id, title: t }); c.title = r.title || t; sh.close(); if (chatId === c.id) setTitle(c.title); refreshChats(); if (after) after(c.title); }
+    catch (e) { bad(e.message); busy = false; ok.disabled = false; }
+  };
+  const ok = btn("Save", "primary", save), sh = sheet("Rename chat", w, [btn("Cancel", "", () => sh.close()), ok]);
+  inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); save(); } };
+  sh.el.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); sh.close(); } });
+  inp.focus(); inp.select();
+}
+function chatMenu(anchor, c, after) {
+  const row = (id, ic, t) => `<button class="pop-row" data-a="${id}" role="menuitem"><i data-i="${ic}"></i><div class="c"><div class="pop-title">${t}</div></div></button>`;
+  const p = popover(anchor, '<div role="menu" aria-label="Chat">' + row("ren", "edit", "Rename") + row("del", "trash", "Delete") + "</div>");
+  const r = anchor.getBoundingClientRect(); p.style.bottom = "auto"; p.style.top = Math.min(r.bottom + 6, innerHeight - p.offsetHeight - 8) + "px"; p.style.right = "auto"; p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + "px";
+  p.querySelector('[data-a="ren"]').onclick = () => { p.remove(); renameChat(c, after); };
+  p.querySelector('[data-a="del"]').onclick = () => { p.remove(); deleteChat(c, after); };
+  p.addEventListener("keydown", e => { if (e.key === "Escape") { p.remove(); anchor.focus(); } });
+  p.querySelector(".pop-row").focus();
+}
+const curChat = () => chatList.find(c => c.id === chatId) || { id: chatId, title: $("title").textContent };
+$("topMore").onclick = e => { if (chatId) chatMenu(e.currentTarget, curChat()); };
+$("title").ondblclick = () => { if (chatId && nav === "new") renameChat(curChat()); };
+document.addEventListener("keydown", e => {
+  if (e.key !== "F2" || e.ctrlKey || e.altKey || e.metaKey || document.querySelector(".scrim")) return;
+  const t = e.target, tag = (t.tagName || "").toLowerCase(); if (tag === "input" || tag === "textarea" || t.isContentEditable) return;
+  const el = t.closest && t.closest("[data-id]"); let c = null;
+  if (el && el.dataset.id) c = chatList.find(x => x.id === el.dataset.id);
+  if (!c && chatId && nav === "new") c = curChat();
+  if (c) { e.preventDefault(); renameChat(c, nav === "chats" ? showChats : null); }
+});
 function markList() { document.querySelectorAll(".side-row").forEach(d => d.classList.toggle("active", d.dataset.id === chatId && nav === "new")); }
 
 /* ---------- sheets, popovers ---------- */
@@ -1955,7 +1999,7 @@ const when = ms => ms ? new Date(ms).toLocaleString([], { dateStyle: "medium", t
 async function showChats() {
   setNav("chats"); setTitle("Chats"); const b = pageBox("Chats"); b.innerHTML = '<div class="pc-meta">Loading…</div>';
   try { const r = await op("chats"); b.innerHTML = ""; if (!r.chats.length) return b.innerHTML = empty("No chats yet", "Start one with New.");
-    r.chats.forEach(c => { const d = document.createElement("div"); d.className = "card project-card"; d.innerHTML = `<div class="pc-icon">${icon("chat")}</div><div class="pc-col"><div class="pc-name"></div><div class="pc-meta">${esc(when(c.updated))}</div></div>`; d.querySelector(".pc-name").textContent = c.title || "Untitled"; d.onclick = () => openChat(c.id); b.appendChild(d); });
+    r.chats.forEach(c => { const d = document.createElement("div"); d.className = "card project-card"; d.innerHTML = `<div class="pc-icon">${icon("chat")}</div><div class="pc-col"><div class="pc-name"></div><div class="pc-meta">${esc(when(c.updated))}</div></div><button class="icon-btn cp-more" title="Rename or delete this chat" aria-label="Chat menu" aria-haspopup="menu" data-i="more"></button>`; d.dataset.id = c.id; d.tabIndex = 0; paint(d); d.querySelector(".pc-name").textContent = c.title || "Untitled"; d.onclick = () => openChat(c.id); d.onkeydown = e => { if (e.target === d && e.key === "Enter") openChat(c.id); }; d.querySelector(".cp-more").onclick = e => { e.stopPropagation(); chatMenu(e.currentTarget, c, showChats); }; b.appendChild(d); });
   } catch (e) { b.innerHTML = `<div class="msg-error">${esc(e.message)}</div>`; }
 }
 function showSearch() {
