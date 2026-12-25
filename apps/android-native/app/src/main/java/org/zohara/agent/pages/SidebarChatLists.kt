@@ -45,6 +45,7 @@ fun SidebarChatLists(activeChatId: String?, onOpenChat: (String) -> Unit) {
   val sections = remember(state.value) { PagesFormat.sections(state.value.orEmpty()) }
   SidebarChatListsContent(sections, activeChatId, { onOpenChat(it.id) }, actions::menu)
   actions.DeleteConfirm()
+  actions.RenameSheet()
 }
 
 /** The lists without any state of their own (screenshot tests and the real thing use this). */

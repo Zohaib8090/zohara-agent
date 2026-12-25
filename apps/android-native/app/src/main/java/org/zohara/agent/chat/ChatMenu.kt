@@ -13,6 +13,7 @@ class ChatMenuActions(
   val onPin: () -> Unit,
   val onTerminal: (() -> Unit)?,
   val onDelete: () -> Unit,
+  val onRename: () -> Unit = {},
 )
 
 /** Context, Copy conversation, Pin, Terminal (admin accounts only, and the browser is not offered: D1), Delete. */
@@ -23,6 +24,7 @@ fun ChatMenu(expanded: Boolean, onDismiss: () -> Unit, pinned: Boolean?, a: Chat
     DropdownMenuItem(text = { Text("Context", color = c.text) }, onClick = { onDismiss(); a.onContext() })
     DropdownMenuItem(text = { Text("Copy conversation", color = c.text) }, onClick = { onDismiss(); a.onCopyAll() })
     DropdownMenuItem(text = { Text(if (pinned == true) "Unpin chat" else "Pin chat", color = c.text) }, onClick = { onDismiss(); a.onPin() })
+    DropdownMenuItem(text = { Text("Rename chat", color = c.text) }, onClick = { onDismiss(); a.onRename() })
     a.onTerminal?.let { t -> DropdownMenuItem(text = { Text("Terminal", color = c.text) }, onClick = { onDismiss(); t() }) }
     DropdownMenuItem(text = { Text("Delete chat", color = c.danger) }, onClick = { onDismiss(); a.onDelete() })
   }

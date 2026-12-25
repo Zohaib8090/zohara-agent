@@ -706,9 +706,16 @@ class ChatInteractionTest {
     val a = ChatMenuActions({ calls += "context" }, { calls += "copy" }, { calls += "pin" }, { calls += "terminal" }, { calls += "delete" })
     var open by mutableStateOf(true)
     themed { ChatMenu(open, { open = false }, pinned = false, a = a) }
-    for (t in listOf("Context", "Copy conversation", "Pin chat", "Terminal", "Delete chat")) rule.onNodeWithText(t).assertExists()
+    for (t in listOf("Context", "Copy conversation", "Pin chat", "Rename chat", "Terminal", "Delete chat")) rule.onNodeWithText(t).assertExists()
     rule.onNodeWithText("Copy conversation").performClick()
     assertEquals(listOf("copy"), calls)
+  }
+
+  @Test fun renameChatInTheMenuCallsTheAction() { // LIST-11
+    val calls = ArrayList<String>()
+    themed { ChatMenu(true, {}, pinned = false, a = ChatMenuActions({}, {}, {}, null, {}, onRename = { calls += "rename" })) }
+    rule.onNodeWithText("Rename chat").performClick()
+    assertEquals(listOf("rename"), calls)
   }
 
   @Test fun theMenuHasNoTerminalForPeopleWhoHaveNone() { // NAV-17

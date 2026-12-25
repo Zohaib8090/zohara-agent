@@ -21,7 +21,8 @@ val ZoJson: Json = Json {
 
 // ---- status, chats ----
 @Serializable data class StatusInfo(val mode: String = "", val model: String = "", val provider: String = "", val ready: Boolean = false, val version: String = "")
-@Serializable data class ChatSummary(val id: String, val pinned: Boolean = false, val title: String = "", val updated: Long = 0)
+@Serializable data class ChatSummary(val id: String, val pinned: Boolean = false, val title: String = "", val updated: Long = 0, @kotlinx.serialization.SerialName("title_set") val titleSet: Boolean = false)
+@Serializable data class ChatRenamed(val id: String = "", val title: String = "", @kotlinx.serialization.SerialName("title_set") val titleSet: Boolean = false)
 @Serializable data class ChatsResp(val chats: List<ChatSummary> = emptyList())
 @Serializable data class AttachInfo(val kind: String = "", val name: String = "", val size: Long = 0, val thumb: String? = null)
 @Serializable data class ChatEntry(val kind: String = "", val text: String = "", val attach: List<AttachInfo> = emptyList())

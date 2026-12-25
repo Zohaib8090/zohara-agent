@@ -17,6 +17,7 @@ interface PagesApi {
   suspend fun chat(id: String): ChatDetail
   suspend fun deleteChat(id: String)
   suspend fun pinChat(id: String, on: Boolean)
+  suspend fun renameChat(id: String, title: String): String
   suspend fun search(query: String): List<SearchHit>
   suspend fun projects(): String
   suspend fun projectCreate(name: String, goal: String): String
@@ -34,6 +35,7 @@ class ZoPagesApi(private val api: ZoApi) : PagesApi {
   override suspend fun chat(id: String) = api.chat(id)
   override suspend fun deleteChat(id: String) = api.deleteChat(id)
   override suspend fun pinChat(id: String, on: Boolean) = api.pinChat(id, on)
+  override suspend fun renameChat(id: String, title: String) = api.chatRename(id, title).title
   override suspend fun search(query: String) = api.search(query)
   override suspend fun projects() = api.projects()
   override suspend fun projectCreate(name: String, goal: String) = api.projectCreate(name, goal)

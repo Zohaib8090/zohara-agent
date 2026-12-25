@@ -60,6 +60,21 @@ class ChatsHolder(private val api: PagesApi, scope: CoroutineScope) : ListHolder
     return r.fold({ refreshNow(); null }, { if (before != null) setValue(before); it.sentence() })
   }
 
+  /**
+   * Renames a chat (LIST-11): the new title shows at once, comes back when the server refuses. [raw] is cleaned by [ChatTitle]; a title that
+   * cannot be used answers its sentence without a call. The list order does not change (the server keeps the chat's time).
+   */
+  suspend fun rename(id: String, raw: String): String? {
+    val title = ChatTitle.clean(raw) ?: return ChatTitle.INVALID
+    val before = current
+    if (before != null) setValue(before.map { if (it.id == id) it.copy(title = title, titleSet = true) else it })
+    val r = attempt { api.renameChat(id, title) }
+    return r.fold({ kept ->
+      current?.let { cur -> setValue(cur.map { if (it.id == id) it.copy(title = kept, titleSet = true) else it }) }
+      refreshNow(); null
+    }, { if (before != null) setValue(before); it.sentence() })
+  }
+
   private fun refreshNow() = refresh()
 
   /** LIST-12: the transcript of a chat as text, or an error sentence */

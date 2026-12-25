@@ -40,6 +40,7 @@ fun ChatScreen(chatId: String) {
   var contextRequests by remember { mutableIntStateOf(0) }
   var pinned by remember { mutableStateOf<Boolean?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
+  var renaming by remember { mutableStateOf(false) }
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { session.refreshIfIdle(); inst.pills.refresh() }
   LaunchedEffect(menu) {
@@ -58,12 +59,21 @@ fun ChatScreen(chatId: String) {
           onPin = { val on = pinned != true; session.pin(on); pinned = on },
           onTerminal = if (container.session.admin) ({ nav.terminal() }) else null,
           onDelete = { confirmDelete = true },
+          onRename = { renaming = true },
         ),
       )
     }
   }
 
   ChatPane(session, inst, greetingText = null, contextRequests = contextRequests)
+
+  if (renaming) {
+    org.zohara.agent.pages.RenameChatSheet(state.title, onDismiss = { renaming = false }, onSave = { text ->
+      val result = kotlinx.coroutines.CompletableDeferred<String?>()
+      session.rename(text) { result.complete(it) }
+      result.await().also { if (it == null) renaming = false }
+    })
+  }
 
   if (confirmDelete) {
     val c = ZoTheme.colors

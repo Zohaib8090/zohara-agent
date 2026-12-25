@@ -159,6 +159,8 @@ class ZoApi(
   suspend fun switchTake(id: String, nth: Int, delta: Int): ChatDetail = opAs("switch") { put("id", id); put("nth", nth); put("delta", delta) }
   suspend fun deleteChat(id: String) { op("delete_chat") { put("id", id) } }
   suspend fun deleteAllChats(): Int = opAs<DeletedCount>("delete_all_chats").deleted
+  /** Gives a chat a title of the person's own; returns the title the server kept (trimmed, white space collapsed). */
+  suspend fun chatRename(id: String, title: String): ChatRenamed = opAs("chat_rename") { put("id", id); put("title", title) }
   suspend fun pinChat(id: String, on: Boolean) { op("pin_chat") { put("id", id); put("on", on) } }
   suspend fun search(query: String): List<SearchHit> = opAs<SearchResp>("search", true) { put("query", query) }.hits
   suspend fun compact(id: String) { op("compact") { put("id", id) } }

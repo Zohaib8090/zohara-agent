@@ -38,6 +38,8 @@ class FakeBackend : ChatBackend, PillsBackend {
   val compacted = mutableListOf<String>()
   val deleted = mutableListOf<String>()
   val pinned = mutableListOf<Pair<String, Boolean>>()
+  val renamed = mutableListOf<Pair<String, String>>()
+  var renameError: ApiException? = null
   var statusResult = StatusInfo(mode = "Manual", model = "claude-opus-5-5", provider = "claude-code", ready = true)
   var profilesResult = ProfilesResp()
   var modeResult: String? = null
@@ -75,6 +77,7 @@ class FakeBackend : ChatBackend, PillsBackend {
   override suspend fun compact(id: String) { compactError?.let { throw it }; compacted += id }
   override suspend fun deleteChat(id: String) { deleted += id }
   override suspend fun pinChat(id: String, on: Boolean) { pinned += id to on }
+  override suspend fun renameChat(id: String, title: String): String { renameError?.let { throw it }; renamed += id to title; return title }
 
   override suspend fun status() = statusResult
   override suspend fun profiles() = profilesResult

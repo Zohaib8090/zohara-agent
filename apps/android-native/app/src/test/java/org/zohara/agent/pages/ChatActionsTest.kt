@@ -23,7 +23,7 @@ class ChatActionsTest {
 
   @Test fun menuOffersPinOrUnpinShareDelete() = runTest {
     val rig = Rig(backgroundScope, null, FakeApi().apply { chatList = chats })
-    assertEquals(listOf("Pin this chat", "Share conversation", "Delete this chat"), rig.actions.menu(chats[0]).map { it.label })
+    assertEquals(listOf("Pin this chat", "Rename", "Share conversation", "Delete this chat"), rig.actions.menu(chats[0]).map { it.label })
     assertEquals("Unpin", rig.actions.menu(chats[1]).first().label)
     assertTrue(rig.actions.menu(chats[0]).last().danger)
   }
@@ -40,6 +40,38 @@ class ChatActionsTest {
     rig.actions.confirmDelete(); runCurrent()
     assertEquals(1, rig.home)
     assertNull(rig.actions.pendingDelete)
+  }
+
+  @Test fun renameOpensTheSheetSavesAndKeepsItOpenForABadTitle() = runTest { // LIST-11
+    val rig = Rig(backgroundScope, null, FakeApi().apply { chatList = chats })
+    rig.holder.refresh(); runCurrent()
+    rig.actions.menu(chats[0])[1].onClick()
+    assertEquals("a", rig.actions.pendingRename?.id)
+    assertEquals(ChatTitle.INVALID, rig.actions.confirmRename("  "))
+    assertEquals("a", rig.actions.pendingRename?.id)
+    assertNull(rig.actions.confirmRename(" Mine  now "))
+    runCurrent()
+    assertNull(rig.actions.pendingRename)
+    assertTrue(rig.api.calls.contains("chat_rename a Mine now"))
+    assertEquals("Mine now", rig.holder.state.value.value!!.first { it.id == "a" }.title)
+  }
+
+  @Test fun failedRenameToastsAndRestores() = runTest {
+    val rig = Rig(backgroundScope, null, FakeApi().apply { chatList = chats })
+    rig.holder.refresh(); runCurrent()
+    rig.api.failWith = "That chat is gone."; rig.api.failOps = mutableSetOf("chat_rename")
+    rig.actions.menu(chats[0])[1].onClick()
+    rig.actions.confirmRename("Mine"); runCurrent()
+    assertEquals(listOf("That chat is gone."), rig.toasts)
+    assertEquals("Alpha", rig.holder.state.value.value!!.first { it.id == "a" }.title)
+  }
+
+  @Test fun dismissingTheRenameChangesNothing() = runTest {
+    val rig = Rig(backgroundScope, null, FakeApi().apply { chatList = chats })
+    rig.actions.menu(chats[0])[1].onClick()
+    rig.actions.dismissRename()
+    assertNull(rig.actions.pendingRename)
+    assertTrue(rig.api.calls.isEmpty())
   }
 
   @Test fun dismissingTheConfirmDeletesNothing() = runTest {

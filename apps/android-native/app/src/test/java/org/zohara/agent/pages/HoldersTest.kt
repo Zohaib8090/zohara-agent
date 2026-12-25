@@ -48,6 +48,7 @@ class FakeApi : PagesApi {
   override suspend fun chat(id: String) = run { hit("chat", id); detail }
   override suspend fun deleteChat(id: String) { hit("delete_chat", id); chatList = chatList.filter { it.id != id } }
   override suspend fun pinChat(id: String, on: Boolean) { hit("pin_chat", id, on); chatList = chatList.map { if (it.id == id) it.copy(pinned = on) else it } }
+  override suspend fun renameChat(id: String, title: String): String { hit("chat_rename", id, title); chatList = chatList.map { if (it.id == id) it.copy(title = title, titleSet = true) else it }; return title }
   override suspend fun search(query: String) = run { hit("search", query); hits[query].orEmpty() }
   override suspend fun projects() = run { hit("projects"); projectsText }
   override suspend fun projectCreate(name: String, goal: String) = run { hit("project_create", name, goal); projectsText = "p1 | $name | $goal | 0 memory notes"; "Created" }
@@ -134,6 +135,38 @@ class HoldersTest {
     assertTrue(h.state.value.value!!.first { it.id == "a" }.pinned)
     assertNull(h.pin("b", false)); runCurrent()
     assertFalse(h.state.value.value!!.first { it.id == "b" }.pinned)
+  }
+
+  @Test fun renameShowsAtOnceKeepsTheOrderAndCleansTheTitle() = runTest { // LIST-11
+    val api = FakeApi().apply { chatList = chats }
+    val h = ChatsHolder(api, backgroundScope)
+    h.refresh(); runCurrent()
+    val order = h.state.value.value!!.map { it.id }
+    assertNull(h.rename("b", "  New   name \n ")); runCurrent()
+    assertTrue(api.calls.contains("chat_rename b New name"))
+    val after = h.state.value.value!!
+    assertEquals(order, after.map { it.id })
+    assertEquals("New name", after.first { it.id == "b" }.title)
+    assertTrue(after.first { it.id == "b" }.titleSet)
+  }
+
+  @Test fun renameWithAnUnusableTitleCallsNothing() = runTest {
+    val api = FakeApi().apply { chatList = chats }
+    val h = ChatsHolder(api, backgroundScope)
+    h.refresh(); runCurrent()
+    api.calls.clear()
+    assertEquals(ChatTitle.INVALID, h.rename("a", "   "))
+    assertEquals(ChatTitle.INVALID, h.rename("a", "x".repeat(81)))
+    assertTrue(api.calls.isEmpty())
+  }
+
+  @Test fun failedRenameBringsTheOldTitleBack() = runTest {
+    val api = FakeApi().apply { chatList = chats }
+    val h = ChatsHolder(api, backgroundScope)
+    h.refresh(); runCurrent()
+    api.failWith = "That chat is gone."; api.failOps = mutableSetOf("chat_rename")
+    assertEquals("That chat is gone.", h.rename("a", "Mine"))
+    assertEquals(chats.first { it.id == "a" }.title, h.state.value.value!!.first { it.id == "a" }.title)
   }
 
   @Test fun transcriptOfAChat() = runTest {

@@ -38,6 +38,23 @@ class ZoApiTest {
     assertEquals("chats", ZoJson.parseToJsonElement(req.body.readUtf8()).jsonObject["op"]!!.jsonPrimitive.content)
   }
 
+  @Test fun chatRenameSendsIdAndTitleAndReadsTheKeptTitle() = runBlocking { // LIST-11
+    server.enqueue(ok("""{"ok":true,"id":"c1","title":"New name","title_set":true}"""))
+    val r = api.chatRename("c1", "New  name")
+    val b = ZoJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+    assertEquals("chat_rename", b["op"]!!.jsonPrimitive.content)
+    assertEquals("c1", b["id"]!!.jsonPrimitive.content)
+    assertEquals("New  name", b["title"]!!.jsonPrimitive.content)
+    assertEquals("New name", r.title)
+    assertTrue(r.titleSet)
+  }
+
+  @Test fun chatsListReadsTitleSet() = runBlocking {
+    server.enqueue(ok("""{"ok":true,"chats":[{"id":"a","title":"T","updated":1,"pinned":false,"title_set":true},{"id":"b","title":"U","updated":2}]}"""))
+    val l = api.chats()
+    assertTrue(l[0].titleSet); assertEquals(false, l[1].titleSet)
+  }
+
   @Test fun okFalseBecomesAnException() = runBlocking {
     server.enqueue(ok("""{"ok":false,"error":"unknown request: model_test"}"""))
     try { api.modelTest(); fail() } catch (e: ApiException) { assertEquals(ErrorKind.UnknownOp, e.kind) }

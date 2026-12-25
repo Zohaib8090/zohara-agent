@@ -452,6 +452,20 @@ class ChatSession(
     }
   }
 
+  /** Gives the open chat a title of the person's own. [done] gets null when it worked, else a sentence for the person. */
+  fun rename(raw: String, done: (String?) -> Unit) {
+    val id = _state.value.chatId ?: return done("Send a message first, then the chat can be renamed.")
+    val title = org.zohara.agent.pages.ChatTitle.clean(raw) ?: return done(org.zohara.agent.pages.ChatTitle.INVALID)
+    scope.launch {
+      try {
+        val kept = backend.renameChat(id, title)
+        _state.update { it.copy(title = kept) }
+        env.chatsChanged()
+        done(null)
+      } catch (e: CancellationException) { throw e } catch (e: ApiException) { done(e.text) }
+    }
+  }
+
   fun pin(on: Boolean) {
     val id = _state.value.chatId ?: return
     scope.launch {

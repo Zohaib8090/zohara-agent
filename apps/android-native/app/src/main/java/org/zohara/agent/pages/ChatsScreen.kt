@@ -45,6 +45,7 @@ fun ChatsScreen() {
     ChatsContent(state, clock, onRefresh = hub.chats::refresh, onOpen = { nav.openChat(it.id) }, menu = actions::menu)
   }
   actions.DeleteConfirm()
+  actions.RenameSheet()
 }
 
 @Composable

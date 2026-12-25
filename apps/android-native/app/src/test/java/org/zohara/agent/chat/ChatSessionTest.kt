@@ -385,6 +385,31 @@ class ChatSessionTest {
     ch.close()
   }
 
+  @Test fun renameSetsTheTitleAndRefreshesTheLists() = runTest(UnconfinedTestDispatcher()) { // LIST-11
+    val (s, be, env) = make()
+    be.chats["c1"] = detail("c1", "old", entry("msg-user", "x"))
+    s.open("c1"); advanceUntilIdle()
+    var res: String? = "unset"
+    s.rename("  My   chat ") { res = it }; advanceUntilIdle()
+    assertNull(res)
+    assertEquals(listOf("c1" to "My chat"), be.renamed)
+    assertEquals("My chat", s.state.value.title)
+  }
+
+  @Test fun renameRefusedKeepsTheOldTitleAndSaysWhy() = runTest(UnconfinedTestDispatcher()) {
+    val (s, be, _) = make()
+    be.chats["c1"] = detail("c1", "old", entry("msg-user", "x"))
+    s.open("c1"); advanceUntilIdle()
+    var res: String? = null
+    s.rename("   ") { res = it }
+    assertEquals(org.zohara.agent.pages.ChatTitle.INVALID, res)
+    be.renameError = ApiException(ErrorKind.Rejected, "That chat is gone.")
+    s.rename("New") { res = it }; advanceUntilIdle()
+    assertEquals("That chat is gone.", res)
+    assertEquals("old", s.state.value.title)
+    assertTrue(be.renamed.isEmpty())
+  }
+
   @Test fun deleteAndPinCallTheServerAndRefreshTheLists() = runTest(UnconfinedTestDispatcher()) {
     val (s, be, env) = make()
     be.chats["c1"] = detail("c1", "t", entry("msg-user", "x"))

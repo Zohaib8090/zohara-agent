@@ -87,6 +87,8 @@ class PagesScreenshotTest {
     }
   }
 
+  @Test fun renameChatSheet() = both("chats_rename", dialog = true) { RenameChatSheet("Plan the Zohara release notes", {}, { null }) }
+
   @Test fun search() = both("search") {
     SearchContent(
       SearchUi("fake", hits = listOf(SearchHit("c1", "Hello from the fake model. It answered in a few words and then a few more words.", "run it", now - 5 * min), SearchHit("c2", "A fake test", "", now - 2 * 86_400_000L))),

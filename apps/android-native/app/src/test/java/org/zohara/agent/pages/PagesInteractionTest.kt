@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeDown
@@ -54,6 +55,49 @@ class PagesInteractionTest {
     themed { ChatsContent(Loadable(listOf(ChatSummary("c1", false, "Alpha", 1))), clock, {}, { opened = it.id }) { emptyList() } }
     rule.onNodeWithText("Alpha").performClick()
     assertEquals("c1", opened)
+  }
+
+  @Test fun renameMenuEntryIsOfferedInTheRowMenu() { // LIST-11
+    val a = ChatSummary("c1", false, "Alpha", 1)
+    themed { ChatsContent(Loadable(listOf(a)), clock, {}, {}) { listOf(MenuAction("Rename", org.zohara.agent.core.design.ZoIcons.Edit) { }) } }
+    rule.onNodeWithContentDescription("More for this chat").performClick()
+    rule.onNodeWithText("Rename").assertExists()
+  }
+
+  @Test fun renameSheetStartsWithTheTitleAndSavesTheEditedText() { // LIST-11
+    val saved = ArrayList<String>()
+    themed { RenameChatSheet("Alpha", {}, { saved += it; null }) }
+    rule.onNodeWithText("Rename chat").assertExists()
+    rule.onNodeWithText("Alpha").assertExists()
+    field(0).performTextInput(" two")
+    rule.onNodeWithText("Save").performClick()
+    rule.waitForIdle()
+    assertEquals(listOf("Alpha two"), saved)
+  }
+
+  @Test fun renameSheetSaveIsOffForABlankTitleAndDoneKeySaves() { // LIST-11
+    val saved = ArrayList<String>()
+    themed { RenameChatSheet("", {}, { saved += it; null }) }
+    rule.onNodeWithText("Save").assertIsNotEnabled()
+    field(0).performTextInput("New name")
+    rule.onNodeWithText("Save").assertIsEnabled()
+    field(0).performImeAction()
+    rule.waitForIdle()
+    assertEquals(listOf("New name"), saved)
+  }
+
+  @Test fun renameSheetShowsTheSentenceWhenTheSaveIsRefused() { // LIST-11
+    themed { RenameChatSheet("Alpha", {}, { "That chat is gone." }) }
+    rule.onNodeWithText("Save").performClick()
+    rule.waitForIdle()
+    rule.onNodeWithText("That chat is gone.").assertExists()
+  }
+
+  @Test fun renameSheetCancelCloses() { // LIST-11
+    var dismissed = false
+    themed { RenameChatSheet("Alpha", { dismissed = true }, { null }) }
+    rule.onNodeWithText("Cancel").performClick()
+    assertTrue(dismissed)
   }
 
   @Test fun longPressShowsTheRowMenu() {

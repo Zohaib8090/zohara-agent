@@ -32,8 +32,12 @@ class ChatActions(
   var pendingDelete by mutableStateOf<ChatSummary?>(null)
     private set
 
+  var pendingRename by mutableStateOf<ChatSummary?>(null)
+    private set
+
   fun menu(c: ChatSummary): List<MenuAction> = listOf(
     MenuAction(if (c.pinned) "Unpin" else "Pin this chat", ZoIcons.Pin) { togglePin(c) },
+    MenuAction("Rename", ZoIcons.Edit) { pendingRename = c },
     MenuAction("Share conversation", ZoIcons.Send) { shareChat(c) },
     MenuAction("Delete this chat", ZoIcons.Trash, danger = true) { pendingDelete = c },
   )
@@ -46,6 +50,17 @@ class ChatActions(
     scope.launch {
       chats.transcript(c.id).fold({ share(PagesFormat.title(c), it) }, { toast(it.sentence()) })
     }
+  }
+
+  fun dismissRename() { pendingRename = null }
+
+  /** Saves the new title. Returns null when the sheet can close (also when the server refused: the sentence is toasted and the old title is back), or a sentence for a title that cannot be used (the sheet stays open). */
+  suspend fun confirmRename(text: String): String? {
+    val c = pendingRename ?: return null
+    if (ChatTitle.clean(text) == null) return ChatTitle.INVALID
+    pendingRename = null
+    chats.rename(c.id, text)?.let(toast)
+    return null
   }
 
   fun dismissDelete() { pendingDelete = null }
@@ -81,6 +96,13 @@ fun ChatActions.DeleteConfirm() {
   pendingDelete?.let {
     ConfirmSheet(PagesFormat.DELETE_CHAT_TITLE, PagesFormat.DELETE_CHAT_TEXT, "Delete", onConfirm = ::confirmDelete, onDismiss = ::dismissDelete)
   }
+}
+
+/** The rename sheet of a chat (LIST-11). */
+@Composable
+fun ChatActions.RenameSheet() {
+  val c = pendingRename ?: return
+  RenameChatSheet(c.title, onDismiss = ::dismissRename, onSave = ::confirmRename)
 }
 
 @Composable
