@@ -219,7 +219,7 @@ fn save_store(ui: &Rc<Ui>) {
 }
 
 /// A row in the sidebar lists: an icon and a name that opens something, plus small buttons that show on hover.
-fn side_row(icon_name: &str, title: &str, extra: &[(&str, &str)], on_open: impl Fn() + 'static, on_extra: Vec<Box<dyn Fn()>>) -> gtk::Box {
+fn side_row(icon_name: &str, title: &str, extra: &[(&str, &str)], on_open: impl Fn() + 'static, on_extra: Vec<Box<dyn Fn()>>, on_rename: Option<Rc<dyn Fn()>>) -> gtk::Box {
     let row = hbox(0);
     let b = gtk::Button::new();
     b.set_has_frame(false);
@@ -233,6 +233,31 @@ fn side_row(icon_name: &str, title: &str, extra: &[(&str, &str)], on_open: impl 
     inner.append(&name);
     b.set_child(Some(&inner));
     b.connect_clicked(move |_| on_open());
+    if let Some(rename) = on_rename {
+        // double-click on the name, or F2 while the row has the focus, renames it
+        let dbl = gtk::GestureClick::new();
+        dbl.set_button(gtk::gdk::BUTTON_PRIMARY);
+        // the button claims a press for its own click, so this looks first
+        dbl.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let r = rename.clone();
+        dbl.connect_pressed(move |g, n, _, _| {
+            if n == 2 {
+                g.set_state(gtk::EventSequenceState::Claimed);
+                r();
+            }
+        });
+        b.add_controller(dbl);
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk::gdk::Key::F2 {
+                rename();
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+        b.add_controller(keys);
+    }
     row.append(&b);
     for ((icon_name, tip), f) in extra.iter().zip(on_extra) {
         let btn = icon_button(icon_name, tip, "icon-btn side-del");
@@ -265,19 +290,76 @@ fn refresh_sidebar(ui: &Rc<Ui>) {
                         p.pinned = false;
                     }
                     save_store(&ui3);
-                })])
+                })], None)
             }
             Item::Chat(c) => {
                 let (ui2, shown) = (ui.clone(), c.clone());
                 let (ui3, id3) = (ui.clone(), c.id.clone());
-                side_row("chat-message-new-symbolic", &c.title, &[("window-close-symbolic", "Unpin")], move || open_chat(&ui2, shown.clone()), vec![Box::new(move || {
-                    chats::set_pinned(&id3, false);
-                    refresh_recents(&ui3);
-                })])
+                let rename = rename_action(ui, &c);
+                side_row(
+                    "chat-message-new-symbolic",
+                    &display_title(&c.title),
+                    &[("document-edit-symbolic", "Rename this chat"), ("window-close-symbolic", "Unpin")],
+                    move || open_chat(&ui2, shown.clone()),
+                    vec![
+                        Box::new({
+                            let r = rename.clone();
+                            move || r()
+                        }),
+                        Box::new(move || {
+                            chats::set_pinned(&id3, false);
+                            refresh_recents(&ui3);
+                        }),
+                    ],
+                    Some(rename),
+                )
             }
         };
         ui.pinned_box.append(&row);
     }
+}
+
+/// What a chat is called in a list: its title, or a plain name while it has none.
+pub(crate) fn display_title(title: &str) -> String {
+    if title.trim().is_empty() { "Untitled chat".to_string() } else { title.to_string() }
+}
+
+/// The chat F2 renames: the one open in the chat view, once it is saved (it has an id). Anywhere else F2 does nothing.
+fn f2_target(visible_page: Option<&str>, open_chat_id: &str) -> Option<String> {
+    (visible_page == Some("chat") && !open_chat_id.is_empty()).then(|| open_chat_id.to_string())
+}
+
+/// Gives the chat a new title and brings every place that shows it up to date: the open chat and the top bar, the sidebar lists.
+/// Returns the clean title, or what is wrong with the one typed (empty, too long, a chat that is gone).
+pub(crate) fn apply_rename(ui: &Rc<Ui>, id: &str, raw: &str) -> Result<String, String> {
+    let title = chats::rename(id, raw)?;
+    if ui.chat.id() == id {
+        ui.chat.set_title(&title);
+        ui.top_title.set_text(&title);
+    }
+    refresh_recents(ui);
+    Ok(title)
+}
+
+/// Asks for a new name for a saved chat; Enter saves, Esc and Cancel leave it as it was. `done` runs after a rename (a list that
+/// shows the title redraws itself).
+pub(crate) fn rename_chat_sheet(ui: &Rc<Ui>, id: &str, current: &str, done: impl Fn() + 'static) {
+    let (ui2, id2) = (ui.clone(), id.to_string());
+    chat::name_sheet_with(ui, "Rename the chat", "Name", "Name of this chat", current, "Rename", move |n| {
+        apply_rename(&ui2, &id2, &n)?;
+        done();
+        Ok(())
+    });
+}
+
+/// The action behind a chat's Rename button, double-click and F2.
+fn rename_action(ui: &Rc<Ui>, chat: &chats::Chat) -> Rc<dyn Fn()> {
+    let (ui2, id) = (ui.clone(), chat.id.clone());
+    Rc::new(move || {
+        // the title as it is stored now (another window or the sync may have changed it)
+        let current = chats::load().into_iter().find(|c| c.id == id).map(|c| c.title).unwrap_or_default();
+        rename_chat_sheet(&ui2, &id, &current, || {});
+    })
 }
 
 fn open_chat(ui: &Rc<Ui>, chat: chats::Chat) {
@@ -675,12 +757,17 @@ pub(crate) fn refresh_recents(ui: &Rc<Ui>) {
         let (ui2, shown) = (ui.clone(), chat.clone());
         let (ui3, id3) = (ui.clone(), chat.id.clone());
         let (ui4, id4) = (ui.clone(), chat.id.clone());
+        let rename = rename_action(ui, &chat);
         let row = side_row(
             "chat-message-new-symbolic",
-            &chat.title,
-            &[("view-pin-symbolic", "Pin this chat"), ("edit-delete-symbolic", "Delete this chat")],
+            &display_title(&chat.title),
+            &[("document-edit-symbolic", "Rename this chat"), ("view-pin-symbolic", "Pin this chat"), ("edit-delete-symbolic", "Delete this chat")],
             move || open_chat(&ui2, shown.clone()),
             vec![
+                Box::new({
+                    let r = rename.clone();
+                    move || r()
+                }),
                 Box::new(move || {
                     chats::set_pinned(&id3, true);
                     refresh_recents(&ui3);
@@ -693,6 +780,7 @@ pub(crate) fn refresh_recents(ui: &Rc<Ui>) {
                     });
                 }),
             ],
+            Some(rename),
         );
         ui.recents_box.append(&row);
     }
@@ -2514,6 +2602,27 @@ fn build_ui(app: &adw::Application) {
         });
         window.add_controller(keys);
     }
+    // F2 renames the chat that is open
+    {
+        let weak = Rc::downgrade(&ui);
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key != gtk::gdk::Key::F2 {
+                return glib::Propagation::Proceed;
+            }
+            let Some(ui) = weak.upgrade() else { return glib::Propagation::Proceed };
+            let page = ui.stack.visible_child_name();
+            match f2_target(page.as_deref(), &ui.chat.id()) {
+                Some(id) => {
+                    let current = chats::load().into_iter().find(|c| c.id == id).map(|c| c.title).unwrap_or_default();
+                    rename_chat_sheet(&ui, &id, &current, || {});
+                    glib::Propagation::Stop
+                }
+                None => glib::Propagation::Proceed,
+            }
+        });
+        ui.window.add_controller(keys);
+    }
 
     // for testing the closed-sidebar layout: ZOHARA_AGENT_SIDEBAR=closed zohara-agent
     if zo_core::legacy::var("SIDEBAR").as_deref() == Ok("closed") {
@@ -2936,4 +3045,24 @@ fn main() -> glib::ExitCode {
         0
     });
     app.run()
+}
+
+#[cfg(test)]
+mod rename_ui_tests {
+    use super::*;
+
+    #[test]
+    fn untitled_chats_get_a_plain_name() {
+        assert_eq!(display_title(""), "Untitled chat");
+        assert_eq!(display_title("   "), "Untitled chat");
+        assert_eq!(display_title("Trip plan"), "Trip plan");
+    }
+
+    #[test]
+    fn f2_renames_only_a_saved_open_chat() {
+        assert_eq!(f2_target(Some("chat"), "abc"), Some("abc".to_string()));
+        assert_eq!(f2_target(Some("chat"), ""), None);
+        assert_eq!(f2_target(Some("settings"), "abc"), None);
+        assert_eq!(f2_target(None, "abc"), None);
+    }
 }

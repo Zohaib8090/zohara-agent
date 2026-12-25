@@ -143,6 +143,10 @@ impl Ctl {
         let id = chats::upsert_checked(chat, self.base.get());
         if let Some(saved) = chats::load().into_iter().find(|c| c.id == id) {
             self.base.set(chats::Base::of(&saved));
+            // a rename done elsewhere (the sidebar, another device) wins over the title the window had
+            if saved.title_set() {
+                *self.title.borrow_mut() = saved.title.clone();
+            }
             if saved.entries.len() != sent.0 || id != sent.1 {
                 *self.id.borrow_mut() = saved.id;
                 *self.title.borrow_mut() = saved.title;
@@ -476,6 +480,16 @@ impl Ctl {
 
     pub fn title(&self) -> String {
         self.title.borrow().clone()
+    }
+
+    /// The id of the open chat (empty until its first message is saved).
+    pub fn id(&self) -> String {
+        self.id.borrow().clone()
+    }
+
+    /// Takes a new title (the person renamed the open chat), so the next save does not bring the old one back.
+    pub fn set_title(&self, title: &str) {
+        *self.title.borrow_mut() = title.to_string();
     }
 
     pub fn new_conversation(&self) {
@@ -1421,12 +1435,17 @@ pub fn load_context(ui: &Rc<Ui>, body: &gtk::Box, pop: &Rc<dyn Fn()>) {
 
 /// A small panel that asks for a name (making a profile, renaming one).
 pub(crate) fn name_sheet(ui: &Rc<Ui>, title: &str, initial: &str, ok_text: &str, on_ok: impl Fn(String) -> Result<(), String> + 'static) {
+    name_sheet_with(ui, title, "Name", "Work, Home, Free models…", initial, ok_text, on_ok)
+}
+
+/// The same sheet with its own field label and hint. Enter saves, Esc and Cancel close it.
+pub(crate) fn name_sheet_with(ui: &Rc<Ui>, title: &str, label: &str, placeholder: &str, initial: &str, ok_text: &str, on_ok: impl Fn(String) -> Result<(), String> + 'static) {
     let (win, body, foot) = sheet(ui, title, 420);
     let name = gtk::Entry::new();
     name.set_text(initial);
-    name.set_placeholder_text(Some("Work, Home, Free models…"));
+    name.set_placeholder_text(Some(placeholder));
     name.add_css_class("field-input");
-    body.append(&crate::field("Name", &name));
+    body.append(&crate::field(label, &name));
     let status = lbl("", "field-hint");
     status.set_wrap(true);
     status.set_xalign(0.0);

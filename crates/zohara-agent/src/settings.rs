@@ -1642,11 +1642,32 @@ pub fn saved_chats_sheet(ui: &Rc<Ui>) {
             r.add_css_class("settings-row");
             let col = vbox(3);
             col.set_hexpand(true);
-            let title = if chat.title.trim().is_empty() { "Untitled chat".to_string() } else { chat.title.clone() };
-            col.append(&lbl(&title, "pc-name"));
+            col.append(&lbl(&crate::display_title(&chat.title), "pc-name"));
             let msgs = chat.entries.iter().filter(|e| e.kind == "msg-user").count();
             col.append(&lbl(&format!("{msgs} messages"), "pc-meta"));
             r.append(&col);
+            let rename = secondary("Rename");
+            rename.set_valign(gtk::Align::Center);
+            r.append(&rename);
+            {
+                // double-click on the name or the Rename button; the list redraws with the new name
+                let (ui2, win2, body2, id) = (ui.clone(), win.clone(), body.clone(), chat.id.clone());
+                let go: Rc<dyn Fn()> = Rc::new(move || {
+                    let current = chats::load().into_iter().find(|c| c.id == id).map(|c| c.title).unwrap_or_default();
+                    let (ui3, win3, body3) = (ui2.clone(), win2.clone(), body2.clone());
+                    crate::rename_chat_sheet(&ui2, &id, &current, move || list(&ui3, &win3, &body3));
+                });
+                let g = go.clone();
+                rename.connect_clicked(move |_| g());
+                let dbl = gtk::GestureClick::new();
+                dbl.set_propagation_phase(gtk::PropagationPhase::Capture);
+                dbl.connect_pressed(move |_, n, _, _| {
+                    if n == 2 {
+                        go();
+                    }
+                });
+                col.add_controller(dbl);
+            }
             let view = secondary("Read");
             view.set_valign(gtk::Align::Center);
             r.append(&view);
