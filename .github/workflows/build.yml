@@ -45,11 +45,8 @@ jobs:
       - name: Compute version
         id: version
         run: |
-          BASE=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          [ -n "$BASE" ] || BASE=$(grep -m1 '^version' crates/zohara-agent/Cargo.toml | cut -d'"' -f2)
-          [ -n "$BASE" ] || BASE=0.1.0
-          # build time makes every build newer than the last, so pacman sees an update
-          echo "version=$BASE.$(date -u +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          echo "release=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
 
       - name: Run makepkg
         run: |
@@ -58,7 +55,7 @@ jobs:
           ln -s /home/builder/target target
           chown -R builder:builder .
           chown -h builder:builder target
-          sudo -u builder env _PKGVER="${{ steps.version.outputs.version }}" makepkg --nocheck --skippgpcheck --nodeps
+          sudo -u builder env _PKGVER="${{ steps.version.outputs.version }}" _PKGREL="${{ steps.version.outputs.release }}" makepkg --nocheck --skippgpcheck --nodeps
           ls -lh *.pkg.tar.zst
           echo "package_file=$(ls zohara-agent-*.pkg.tar.zst | head -1)" >> "$GITHUB_ENV"
 

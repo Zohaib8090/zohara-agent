@@ -1,9 +1,11 @@
 # Maintainer: Zohaib Baig <zohaibbaig144@gmail.com>
 # PKGBUILD for zohara-agent. CI (.github/workflows/build.yml) compiles first, copies this file to the repository root and
-# runs makepkg, which only packages the finished binaries. Version: _PKGVER from CI, else Cargo's.
+# runs makepkg, which only packages the finished binaries. Version: see below.
 pkgname=zohara-agent
-pkgver=${_PKGVER:-0.1.0}
-pkgrel=1
+# Version: pkgver is the Zohara release in VERSION; pkgrel is the date and time of the build (UTC), so it shows as
+# 1.2.0-202701010600. Change VERSION only after that release has gone to stable.
+pkgver=${_PKGVER:-$(cat "$startdir/VERSION")}
+pkgrel=${_PKGREL:-1}
 # The package was called zohara-ai (ZO-AI) and then zohara-chat (Zohara Chat) before Zohara Agent: replaces/conflicts/provides for both
 # make pacman upgrade an install from either stage in place.
 replaces=('zohara-chat' 'zohara-ai')
