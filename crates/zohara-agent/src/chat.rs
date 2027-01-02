@@ -27,6 +27,9 @@ pub struct Ctl {
     history: RefCell<Vec<Turn>>,
     /// Claude Code mode keeps its own conversation; this is its session id.
     session: RefCell<Option<String>>,
+    /// How many lines of the chat Claude Code and the API models had each seen when they last answered (see `Chat`).
+    session_upto: Cell<Option<usize>>,
+    history_upto: Cell<Option<usize>>,
     /// What the model should know about the project this chat belongs to.
     extra: RefCell<String>,
     /// The project this chat belongs to ("" = none): its memory notes are told to the model and written by the memory agent.
@@ -117,7 +120,7 @@ impl Ctl {
         scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
         scroll.set_visible(false);
         chat.insert_child_after(&scroll, Some(hero));
-        Rc::new(Ctl { chat: chat.clone(), hero: hero.clone(), thread, scroll, history: RefCell::new(Vec::new()), session: RefCell::new(None), extra: RefCell::new(String::new()), project: RefCell::new(String::new()), title: RefCell::new(String::new()), id: RefCell::new(String::new()), entries: RefCell::new(Vec::new()), on_saved: RefCell::new(None), busy: Cell::new(false), cancel: Arc::new(AtomicBool::new(false)), on_busy: RefCell::new(None), on_steps: RefCell::new(None), on_retry: Rc::new(RefCell::new(None)), on_edit: Rc::new(RefCell::new(None)), last_retry: RefCell::new(None), branches: RefCell::new(Default::default()), on_switch: Rc::new(RefCell::new(None)), last_nav: RefCell::new(None), last_usage: Cell::new(None), group: RefCell::new(None), base: Cell::new(Default::default()) })
+        Rc::new(Ctl { chat: chat.clone(), hero: hero.clone(), thread, scroll, history: RefCell::new(Vec::new()), session: RefCell::new(None), session_upto: Cell::new(None), history_upto: Cell::new(None), extra: RefCell::new(String::new()), project: RefCell::new(String::new()), title: RefCell::new(String::new()), id: RefCell::new(String::new()), entries: RefCell::new(Vec::new()), on_saved: RefCell::new(None), busy: Cell::new(false), cancel: Arc::new(AtomicBool::new(false)), on_busy: RefCell::new(None), on_steps: RefCell::new(None), on_retry: Rc::new(RefCell::new(None)), on_edit: Rc::new(RefCell::new(None)), last_retry: RefCell::new(None), branches: RefCell::new(Default::default()), on_switch: Rc::new(RefCell::new(None)), last_nav: RefCell::new(None), last_usage: Cell::new(None), group: RefCell::new(None), base: Cell::new(Default::default()) })
     }
 
     pub fn on_saved(&self, f: Rc<dyn Fn()>) {
@@ -136,6 +139,8 @@ impl Ctl {
             entries,
             history: self.history.borrow().clone(),
             session: self.session.borrow().clone(),
+            session_upto: self.session_upto.get(),
+            history_upto: self.history_upto.get(),
             context: self.extra.borrow().clone(),
             pinned: false,
             project: self.project.borrow().clone(),
@@ -152,6 +157,8 @@ impl Ctl {
                 *self.title.borrow_mut() = saved.title;
                 *self.history.borrow_mut() = saved.history;
                 *self.session.borrow_mut() = saved.session;
+                self.session_upto.set(saved.session_upto);
+                self.history_upto.set(saved.history_upto);
                 *self.branches.borrow_mut() = saved.branches;
                 *self.entries.borrow_mut() = saved.entries;
                 self.redraw();
@@ -175,6 +182,8 @@ impl Ctl {
         *self.title.borrow_mut() = chat.title;
         *self.history.borrow_mut() = chat.history;
         *self.session.borrow_mut() = chat.session;
+        self.session_upto.set(chat.session_upto);
+        self.history_upto.set(chat.history_upto);
         *self.extra.borrow_mut() = chat.context;
         *self.project.borrow_mut() = chat.project;
         *self.branches.borrow_mut() = chat.branches;
@@ -508,6 +517,8 @@ impl Ctl {
         self.branches.borrow_mut().clear();
         self.history.borrow_mut().clear();
         *self.session.borrow_mut() = None;
+        self.session_upto.set(None);
+        self.history_upto.set(None);
         self.extra.borrow_mut().clear();
         self.project.borrow_mut().clear();
         self.title.borrow_mut().clear();
@@ -820,6 +831,18 @@ impl Ctl {
         let (tx, rx) = mpsc::channel::<Msg>();
         let mut history = std::mem::take(&mut *self.history.borrow_mut());
         let mut session = self.session.borrow().clone();
+        // what the other kind of model said in this chat (the person switched models) goes before the message, which is
+        // already the last line and so is left out
+        let unseen = {
+            let entries = self.entries.borrow();
+            let before = &entries[..entries.len().saturating_sub(1)];
+            if claude {
+                chats::unseen_part(before, self.session_upto.get(), session.is_some())
+            } else {
+                chats::unseen_part(before, self.history_upto.get(), !history.is_empty())
+            }
+        };
+        let ask_text = format!("{unseen}{text}");
         let cancel = self.cancel.clone();
         // shown in the tray and the Activity page for as long as the answer is being made; Stop there sets the same flag as the Stop button
         let activity = zo_core::activity::start(
@@ -843,8 +866,8 @@ impl Ctl {
                 let _ = tx2.send(Msg::Ev(e));
             };
             let r = match &cfg {
-                None => claude_code::run(&model, effort.as_deref(), &mut session, &text, &extra, &cancel, &mut emit),
-                Some(cfg) => agent::run(cfg, &mut history, &text, zo_core::Mode::load(), &zo_core::approval::AppApprover, &DeskQuestioner { tx: tx.clone(), cancel: cancel.clone() }, &cancel, &mut emit),
+                None => claude_code::run(&model, effort.as_deref(), &mut session, &ask_text, &extra, &cancel, &mut emit),
+                Some(cfg) => agent::run(cfg, &mut history, &ask_text, zo_core::Mode::load(), &zo_core::approval::AppApprover, &DeskQuestioner { tx: tx.clone(), cancel: cancel.clone() }, &cancel, &mut emit),
             };
             let _ = tx.send(Msg::Done(r, history, session));
         });
@@ -961,6 +984,12 @@ impl Ctl {
                                 me.add(&e, "msg-error");
                             }
                             Ok(()) => {}
+                        }
+                        let seen = Some(me.entries.borrow().len());
+                        if claude {
+                            me.session_upto.set(seen);
+                        } else {
+                            me.history_upto.set(seen);
                         }
                         me.persist();
                         me.set_busy(false);
